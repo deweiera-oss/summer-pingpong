@@ -57,44 +57,30 @@ function onFlipEnd() {
 
 <style scoped>
 .hit-point {
-  width: 25%;
-  height: 25%;
+  position: absolute;
+  width: 300px;
+  height: 212px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: filter 0.2s ease, opacity 0.2s ease, left 0.3s ease, top 0.3s ease;
   filter: brightness(0.85) saturate(0.7);
   opacity: 0.8;
+  z-index: 4;
 }
 
 .hit-point:hover {
   filter: brightness(1.1) saturate(1);
   opacity: 1;
-  transform: scale(1.08);
-}
-
-.hit-point.active {
-  filter: brightness(1.3) saturate(1.3);
-  opacity: 1;
-  animation: pulse-glow 0.8s ease-in-out infinite;
-}
-
-@keyframes pulse-glow {
-  0%, 100% {
-    transform: scale(1);
-    filter: brightness(1.3) saturate(1.3) drop-shadow(0 0 12px rgba(0, 229, 255, 0.8));
-  }
-  50% {
-    transform: scale(1.12);
-    filter: brightness(1.5) saturate(1.5) drop-shadow(0 0 24px rgba(0, 229, 255, 1));
-  }
 }
 
 .hit-icon {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .hit-icon.flipping {

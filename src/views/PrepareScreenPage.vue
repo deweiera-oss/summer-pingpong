@@ -99,6 +99,10 @@ const handleStart = () => {
     type: isDoubles.value ? 'doubles' : 'singles'
   }
   if (selectedChar.value) {
+    if(selectedChar.value !== 'TENZEN') { // 未开发角色进行拦截
+      window.alert('现在只做了天善的嘻嘻')
+      return
+    }
     query.partner = selectedChar.value
   }
   router.push({ path: '/play-screen', query })

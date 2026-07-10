@@ -4,11 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import TopStatusBar from '@/components/play/TopStatusBar.vue'
 import HitPoint from '@/components/play/HitPoint.vue'
 import SuperHitTitle from '@/components/play/SuperHitTitle.vue'
+import MissEffect from '@/components/play/MissEffect.vue'
 import { useGameEngine } from '@/game/useGameEngine'
 import { playBgm, stopBgm, isBgmExist } from '@/composables/useBgm'
 
 import bgUrl from '@/assets/match_playing/bg/bg.png'
 import domainBgUrl from '@/assets/match_playing/bg/domain_bg.png'
+import redDomainBgUrl from '@/assets/match_playing/bg/red_domain_bg.png'
+import yellowDomainBgUrl from '@/assets/match_playing/bg/yellow_domain_bg.png'
 import tableUrl from '@/assets/match_playing/item/table.png'
 import ballUrl from '@/assets/match_playing/item/ball.png'
 import energyBarUrl from '@/assets/match_playing/status/energy_bar.png'
@@ -17,6 +20,7 @@ import dialogUrl from '@/assets/match_playing/item/dialog.png'
 import redDialogUrl from '@/assets/match_playing/item/red_dialog.png'
 import showingBgUrl from '@/assets/match_playing/bg/showing_bg.png'
 import redShowingBgUrl from '@/assets/match_playing/bg/red_showing_bg.png'
+import serveFontUrl from '@/assets/match_playing/font/serve_font.png'
 
 const expressionImages = import.meta.glob('@/assets/character/*/play_dialog/*.png', { eager: true, import: 'default' })
 const avatarLeftImages = import.meta.glob('@/assets/character/*/thumb_left.png', { eager: true, import: 'default' })
@@ -65,16 +69,22 @@ const {
   hitPointStages,
   activeHitIndex,
   feedbacks,
-  domainActive,
+  playerDomainActive,
+  opponentDomainActive,
   dialog,
-  superHitTitle,
+  centerTitle,
   showingEffect,
+  missEffect,
+  domainShowingEffect,
+  playerServeEffect,
   showKo,
   playerWon,
   gameOver,
   init,
   serveBall,
   onHitPointClick,
+  getHitPointX,
+  getHitPointY,
   getKoRoute
 } = useGameEngine(mode.value, partner.value)
 
@@ -83,11 +93,22 @@ const dialogBoxSrc = computed(() => dialog.isPlayer ? dialogUrl : redDialogUrl)
 const dialogExpressionSrc = computed(() => getExpressionUrl(dialog.characterId, dialog.expression))
 
 const showingCharacterSrc = computed(() =>
-  getExpressionUrl(showingEffect.isPlayer ? 'HAIRI' : opponent.id, 'showing')
+  getExpressionUrl(showingEffect.characterId, showingEffect.expression)
+)
+
+const missPortraitSrc = computed(() =>
+  getExpressionUrl(missEffect.characterId, missEffect.expression)
+)
+
+const domainPortraitSrc = computed(() =>
+  getExpressionUrl(domainShowingEffect.characterId, domainShowingEffect.expression)
 )
 
 const currentBgUrl = computed(() => {
-  return domainActive.value ? domainBgUrl : bgUrl
+  if (playerDomainActive.value && opponentDomainActive.value) return yellowDomainBgUrl
+  if (playerDomainActive.value) return domainBgUrl
+  if (opponentDomainActive.value) return redDomainBgUrl
+  return bgUrl
 })
 
 const leftEnergyPercent = computed(() => player.energy)
@@ -97,15 +118,49 @@ const hitPointArray = computed(() => {
   return Array.from({ length: hitPointCount.value }, (_, i) => i)
 })
 
-const ballStyle = computed(() => ({
-  left: ball.x + '%',
-  top: ball.y + '%',
-  transition: ball.transitionDuration > 0
-    ? `left ${ball.transitionDuration}ms linear, top ${ball.transitionDuration}ms linear`
-    : 'none',
-  opacity: ball.visible ? 1 : 0,
-  pointerEvents: 'none'
-}))
+const BALL_BASE_SIZE = 200 // 与引擎 BALL_BASE_SIZE 保持一致
+const BALL_SCALE_FAR = 0.35
+const BALL_SCALE_NEAR = 1.0
+
+const ballStyle = computed(() => {
+  // 由引擎驱动的 scale 直接决定球大小，近大远小
+  const size = Math.round(BALL_BASE_SIZE * ball.scale)
+  // scale 越小（越远）越模糊，制造空气透视感
+  const farProgress = (BALL_SCALE_NEAR - ball.scale) / (BALL_SCALE_NEAR - BALL_SCALE_FAR)
+  const blur = Math.max(0, farProgress * 3)
+  return {
+    left: ball.x + '%',
+    top: ball.y + '%',
+    width: size + 'px',
+    height: size + 'px',
+    transform: 'translate(-50%, -50%)',
+    filter: blur > 0 ? `blur(${blur}px)` : 'none',
+    opacity: ball.visible ? 1 : 0,
+    pointerEvents: 'none'
+  }
+})
+
+const shadowStyle = computed(() => {
+  if (!ball.visible) {
+    return { opacity: 0 }
+  }
+  // 阴影贴桌面（shadowY 为线性轨迹），随球缩放变化大小与浓度
+  const farProgress = (BALL_SCALE_NEAR - ball.scale) / (BALL_SCALE_NEAR - BALL_SCALE_FAR)
+  const shadowW = Math.round(110 * ball.scale)
+  const shadowH = Math.round(38 * ball.scale)
+  const shadowBlur = 16 - farProgress * 8
+  const shadowOpacity = 0.12 + (1 - farProgress) * 0.33
+  return {
+    left: ball.x + '%',
+    top: (ball.shadowY + 2) + '%',
+    width: shadowW + 'px',
+    height: shadowH + 'px',
+    opacity: shadowOpacity,
+    filter: `blur(${shadowBlur}px)`,
+    transform: 'translate(-50%, -50%)',
+    pointerEvents: 'none'
+  }
+})
 
 onMounted(() => {
   init()
@@ -127,6 +182,14 @@ watch(gameOver, (val) => {
 function handleHitPointClick(index) {
   onHitPointClick(index)
 }
+
+function hitPointStyle(index) {
+  return {
+    left: getHitPointX(index) + '%',
+    top: getHitPointY(index) + '%',
+    transform: 'translate(-50%, -50%)'
+  }
+}
 </script>
 
 <template>
@@ -141,16 +204,47 @@ function handleHitPointClick(index) {
       <img :src="energyBarContent" alt="" class="energy-bar-right" :style="{ clipPath: `inset(${100 - rightEnergyPercent}% 0 0 0)` }" />
 
       <Transition name="title-fade">
-      <div v-if="showingEffect.visible" class="showing-overlay">
-        <img :src="showingEffect.isPlayer ? showingBgUrl : redShowingBgUrl" alt="" class="showing-bg" />
-        <img
-          v-if="showingCharacterSrc"
-          :src="showingCharacterSrc"
-          alt=""
-          class="showing-bg"
-        />
-      </div>
-    </Transition>
+        <div v-if="showingEffect.visible" class="showing-overlay">
+          <img :src="showingEffect.isPlayer ? showingBgUrl : redShowingBgUrl" alt="" class="showing-bg" />
+          <img
+            v-if="showingCharacterSrc"
+            :src="showingCharacterSrc"
+            alt=""
+            class="showing-portrait"
+            :class="{ 'from-right': !showingEffect.isPlayer }"
+          />
+        </div>
+      </Transition>
+
+      <Transition name="title-fade">
+        <div v-if="missEffect.visible" class="miss-portrait-overlay">
+          <img
+            v-if="missPortraitSrc"
+            :src="missPortraitSrc"
+            alt=""
+            class="miss-portrait"
+            :class="{ 'from-right': !missEffect.isPlayer }"
+          />
+        </div>
+      </Transition>
+
+      <Transition name="title-fade">
+        <div v-if="domainShowingEffect.visible" class="domain-showing-overlay">
+          <img
+            :src="domainShowingEffect.isPlayer ? showingBgUrl : redShowingBgUrl"
+            alt=""
+            class="domain-showing-bg"
+          />
+          <div class="domain-showing-mask"></div>
+          <img
+            v-if="domainPortraitSrc"
+            :src="domainPortraitSrc"
+            alt=""
+            class="domain-showing-portrait"
+            :class="{ 'from-right': !domainShowingEffect.isPlayer }"
+          />
+        </div>
+      </Transition>
 
       <TopStatusBar
         :partner="partner"
@@ -162,24 +256,37 @@ function handleHitPointClick(index) {
         :right-break="opponent.breakGauge"
       />
 
-      <div class="center-area">
-        <div class="hit-points">
-          <HitPoint
-            v-for="index in hitPointArray"
-            :key="index"
-            :active="activeHitIndex === index"
-            :icon-type="hitPointIconType"
-            :icon-stage="hitPointStages[index]"
-            @click="handleHitPointClick(index)"
-          />
-        </div>
-      </div>
+      <HitPoint
+        v-for="index in hitPointArray"
+        :key="index"
+        :active="activeHitIndex === index"
+        :icon-type="hitPointIconType"
+        :icon-stage="hitPointStages[index]"
+        :style="hitPointStyle(index)"
+        @click="handleHitPointClick(index)"
+      />
+
+      <Transition name="serve-fade">
+        <img
+          v-if="playerServeEffect.visible"
+          :src="serveFontUrl"
+          alt=""
+          class="serve-font"
+        />
+      </Transition>
+
+      <div class="ball-shadow" :style="shadowStyle"></div>
 
       <img
         :src="ballUrl"
         alt="ball"
         class="ball-sprite"
         :style="ballStyle"
+      />
+
+      <MissEffect
+        :show="missEffect.visible"
+        :damage="missEffect.damage"
       />
 
       <img
@@ -192,9 +299,9 @@ function handleHitPointClick(index) {
       />
 
       <SuperHitTitle
-        :show="superHitTitle.visible"
-        :text="superHitTitle.text"
-        :is-red-bg="superHitTitle.isRedBg"
+        :show="centerTitle.visible"
+        :text="centerTitle.text"
+        :is-red-bg="centerTitle.isRedBg"
       />
 
       <div v-if="showKo" class="ko-overlay">
@@ -202,7 +309,7 @@ function handleHitPointClick(index) {
       </div>
 
       <Transition name="dialog-slide">
-        <div  class="hit-dialog">
+        <div v-show="dialog.text" class="hit-dialog">
           <img :src="dialogExpressionSrc" alt="" class="dialog-expression" />
           <div class="dialog-box">
             <img :src="dialogBoxSrc" alt="" class="dialog-box-bg" />
@@ -264,31 +371,55 @@ function handleHitPointClick(index) {
   transform: translateY(-50%) scaleX(-1);
 }
 
-.center-area {
+/* ── 玩家发球 serve 图标 ── */
+/* 从右淡入 → 停留 → 往左淡出（参照 showing-portrait from-right） */
+.serve-font {
   position: absolute;
-  top: 50%;
+  top: 15%;
   left: 50%;
-  transform: translate(-50%, -42%);
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  transform: translateX(-50%);
+  width: 60%;
+  height: auto;
+  object-fit: contain;
+  z-index: 55;
+  pointer-events: none;
+  animation: serve-font-slide 2s ease-out forwards;
 }
 
-.hit-points {
-  display: flex;
-  gap: 60px;
-  margin-top: -10px;
-  justify-content: space-between;
+@keyframes serve-font-slide {
+  0% { transform: translateX(-50%) translateX(100%); opacity: 0; }
+  15% { transform: translateX(-50%) translateX(0); opacity: 1; }
+  85% { transform: translateX(-50%) translateX(0); opacity: 1; }
+  100% { transform: translateX(-50%) translateX(-100%); opacity: 0; }
+}
+
+.serve-fade-enter-active {
+  transition: opacity 0.2s ease;
+}
+
+.serve-fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+.serve-fade-enter-from,
+.serve-fade-leave-to {
+  opacity: 0;
 }
 
 .ball-sprite {
   position: absolute;
-  width: 200px;
-  height: 200px;
-  transform: translate(-50%, -50%);
   z-index: 25;
   pointer-events: none;
+  will-change: left, top, width, height, filter, opacity;
+}
+
+.ball-shadow {
+  position: absolute;
+  z-index: 24;
+  border-radius: 50%;
+  background: #000;
+  pointer-events: none;
+  will-change: left, top, width, height, opacity, filter;
 }
 
 .feedback-image {
@@ -436,7 +567,6 @@ function handleHitPointClick(index) {
 
 .dialog-slide-enter-from,
 .dialog-slide-leave-to {
-  transform: translateX(-50%) translateY(100%);
   opacity: 0;
 }
 
@@ -463,20 +593,157 @@ function handleHitPointClick(index) {
   object-fit: cover;
 }
 
+/* superHit 人物肖像：从左滑入 → 停留 → 往右滑出（无弹跳无变白） */
+.showing-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: superhit-slide 2s ease-out forwards;
+}
+
+.showing-portrait.from-right {
+  animation-name: superhit-slide-mirror;
+}
+
+@keyframes superhit-slide {
+  0% { transform: translateX(-20%); opacity: 0; }
+  15% { transform: translateX(0); opacity: 1; }
+  85% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(20%); opacity: 0; }
+}
+
+@keyframes superhit-slide-mirror {
+  0% { transform: translateX(20%); opacity: 0; }
+  15% { transform: translateX(0); opacity: 1; }
+  85% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(-20%); opacity: 0; }
+}
+
+/* ── Miss Portrait Overlay ── */
+.miss-portrait-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* miss 人物肖像：从左滑入 → 上下弹跳 → 变白一瞬间 → 往右滑出 */
+.miss-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: miss-portrait-anim 2s ease-out forwards;
+}
+
+.miss-portrait.from-right {
+  animation-name: miss-portrait-anim-mirror;
+}
+
+@keyframes miss-portrait-anim {
+  0% { transform: translateX(-20%); opacity: 0; filter: none; }
+  12% { transform: translateX(0); opacity: 1; filter: none; }
+  22% { transform: translate(0, -5%); opacity: 1; filter: none; }
+  32% { transform: translate(0, 5%); opacity: 1; filter: none; }
+  40% { transform: translateX(0); opacity: 1; filter: none; }
+  50% { transform: translateX(0); opacity: 1; filter: brightness(3) invert(1); }
+  56% { transform: translateX(0); opacity: 1; filter: none; }
+  70% { transform: translateX(0); opacity: 1; filter: none; }
+  100% { transform: translateX(20%); opacity: 0; filter: none; }
+}
+
+@keyframes miss-portrait-anim-mirror {
+  0% { transform: translateX(20%); opacity: 0; filter: none; }
+  12% { transform: translateX(0); opacity: 1; filter: none; }
+  22% { transform: translate(0, -5%); opacity: 1; filter: none; }
+  32% { transform: translate(0, 5%); opacity: 1; filter: none; }
+  40% { transform: translateX(0); opacity: 1; filter: none; }
+  50% { transform: translateX(0); opacity: 1; filter: brightness(3) invert(1); }
+  56% { transform: translateX(0); opacity: 1; filter: none; }
+  70% { transform: translateX(0); opacity: 1; filter: none; }
+  100% { transform: translateX(20%); opacity: 0; filter: none; }
+}
+
+/* ── Domain Showing Effect ── */
+/* 领域展开特写：bg 缓慢放大 100%→110%，白色蒙层同步淡入后淡出，肖像沿用 super hit 滑入滑出 */
+.domain-showing-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.domain-showing-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: domain-bg-zoom 1.5s ease-out forwards;
+}
+
+@keyframes domain-bg-zoom {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.1); }
+}
+
+/* 白色蒙层：与 bg 缩放同步淡入(透明→不透明)，bg 动画结束后慢慢淡出直至消失 */
+.domain-showing-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  pointer-events: none;
+  animation: domain-mask-fade 4s ease-out forwards;
+}
+
+@keyframes domain-mask-fade {
+  0% { opacity: 0; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* 肖像动画与 super hit 一致 */
+.domain-showing-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: superhit-slide 2s ease-out forwards;
+}
+
+.domain-showing-portrait.from-right {
+  animation-name: superhit-slide-mirror;
+}
+
 .title-fade-enter-active {
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity 0.3s ease;
 }
 
 .title-fade-leave-active {
   transition: opacity 0.5s ease;
-}
-
-.title-fade-enter-from {
-  opacity: 0;
-  transform: scale(0.85);
-}
-
-.title-fade-leave-to {
-  opacity: 0;
 }
 </style>

@@ -21,7 +21,7 @@ const props = defineProps({
 <template>
   <Transition name="title-fade">
     <div v-if="show" class="super-hit-title">
-      <img :src="isRedBg ? showingTitleBgUrl : redShowingTitleBgUrl" alt="" class="title-bg" />
+      <img :src="isRedBg ? redShowingTitleBgUrl: showingTitleBgUrl" alt="" class="title-bg" />
       <span class="title-text">{{ text }}</span>
     </div>
   </Transition>
@@ -45,6 +45,7 @@ const props = defineProps({
   height: auto;
   object-fit: contain;
   display: block;
+  animation: shining 0.5s linear infinite;
 }
 
 .title-text {
@@ -67,15 +68,15 @@ const props = defineProps({
 }
 
 .title-fade-leave-active {
-  transition: opacity 0.5s ease;
+  transition: opacity 0.5s ease, transform 0.5s ease;
 }
 
-.title-fade-enter-from {
-  opacity: 0;
-  transform: translateX(-50%) scale(0.7);
-}
-
-.title-fade-leave-to {
-  opacity: 0;
+@keyframes shining {
+  0% {
+    filter: brightness(0.9) saturate(0.9);
+  }
+  50% {
+    filter: brightness(1.5) saturate(1);
+  }
 }
 </style>
