@@ -5,6 +5,7 @@ import TopStatusBar from '@/components/play/TopStatusBar.vue'
 import HitPoint from '@/components/play/HitPoint.vue'
 import SuperHitTitle from '@/components/play/SuperHitTitle.vue'
 import MissEffect from '@/components/play/MissEffect.vue'
+import KoOverlay from '@/components/play/KoOverlay.vue'
 import { useGameEngine } from '@/game/useGameEngine'
 import { playBgm, stopBgm, isBgmExist } from '@/composables/useBgm'
 
@@ -21,6 +22,7 @@ import redDialogUrl from '@/assets/match_playing/item/red_dialog.png'
 import showingBgUrl from '@/assets/match_playing/bg/showing_bg.png'
 import redShowingBgUrl from '@/assets/match_playing/bg/red_showing_bg.png'
 import serveFontUrl from '@/assets/match_playing/font/serve_font.png'
+import desperationBgSpriteUrl from '@/assets/match_playing/bg/desperation_bg_sprites.png'
 
 const expressionImages = import.meta.glob('@/assets/character/*/play_dialog/*.png', { eager: true, import: 'default' })
 const avatarLeftImages = import.meta.glob('@/assets/character/*/thumb_left.png', { eager: true, import: 'default' })
@@ -76,6 +78,7 @@ const {
   showingEffect,
   missEffect,
   domainShowingEffect,
+  desperationShowingEffect,
   playerServeEffect,
   showKo,
   playerWon,
@@ -102,6 +105,10 @@ const missPortraitSrc = computed(() =>
 
 const domainPortraitSrc = computed(() =>
   getExpressionUrl(domainShowingEffect.characterId, domainShowingEffect.expression)
+)
+
+const desperationPortraitSrc = computed(() =>
+  getExpressionUrl(desperationShowingEffect.characterId, desperationShowingEffect.expression)
 )
 
 const currentBgUrl = computed(() => {
@@ -171,11 +178,13 @@ onMounted(() => {
 
 watch(gameOver, (val) => {
   if (val) {
-    playSound('game_stage/finish_game')
-    setTimeout(() => playSound('game_stage/finish_game_ko'), 1000)
+    // KO 动画在 fail 特写结束后才显示，音效与跳转也相应延后
+    const FAIL_DURATION = 2000
+    // finish_game 音效由 KoOverlay 的 finish-show 事件触发
+    setTimeout(() => playSound('game_stage/finish_game_ko'), FAIL_DURATION)
     setTimeout(() => {
       router.push(getKoRoute())
-    }, 4200)
+    }, FAIL_DURATION + 6000)
   }
 })
 
@@ -246,6 +255,23 @@ function hitPointStyle(index) {
         </div>
       </Transition>
 
+      <Transition name="title-fade">
+        <div v-if="desperationShowingEffect.visible" class="desperation-showing-overlay">
+          <div
+            class="desperation-showing-bg"
+            :style="{ backgroundImage: `url(${desperationBgSpriteUrl})` }"
+          ></div>
+          <div class="domain-showing-mask"></div>
+          <img
+            v-if="desperationPortraitSrc"
+            :src="desperationPortraitSrc"
+            alt=""
+            class="desperation-showing-portrait"
+            :class="{ 'from-right': !desperationShowingEffect.isPlayer }"
+          />
+        </div>
+      </Transition>
+
       <TopStatusBar
         :partner="partner"
         :right-avatar-src="rightAvatarSrc"
@@ -304,9 +330,7 @@ function hitPointStyle(index) {
         :is-red-bg="centerTitle.isRedBg"
       />
 
-      <div v-if="showKo" class="ko-overlay">
-        <div class="ko-text">K.O.</div>
-      </div>
+      <KoOverlay :show="showKo" @finish-show="playSound('game_stage/finish_game')" />
 
       <Transition name="dialog-slide">
         <div v-show="dialog.text" class="hit-dialog">
@@ -444,52 +468,6 @@ function hitPointStyle(index) {
   100% {
     opacity: 0;
     transform: translate(-50%, -150%) scale(0.9);
-  }
-}
-
-.ko-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.4);
-  pointer-events: none;
-}
-
-.ko-text {
-  font-size: 8rem;
-  font-weight: 900;
-  color: #ff1744;
-  text-shadow:
-    0 0 20px rgba(255, 23, 68, 0.8),
-    0 0 40px rgba(255, 23, 68, 0.6),
-    0 0 80px rgba(255, 23, 68, 0.4),
-    4px 4px 0 rgba(0, 0, 0, 0.7);
-  animation: ko-enter 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  letter-spacing: 0.1em;
-  font-family: 'Impact', 'Arial Black', sans-serif;
-}
-
-@keyframes ko-enter {
-  0% {
-    transform: rotate(-720deg) scale(0);
-    opacity: 0;
-  }
-  60% {
-    transform: rotate(20deg) scale(1.2);
-    opacity: 1;
-  }
-  80% {
-    transform: rotate(-5deg) scale(0.95);
-  }
-  100% {
-    transform: rotate(0deg) scale(1);
-    opacity: 1;
   }
 }
 
@@ -736,6 +714,54 @@ function hitPointStyle(index) {
 }
 
 .domain-showing-portrait.from-right {
+  animation-name: superhit-slide-mirror;
+}
+
+/* ── Desperation Showing Effect ── */
+/* 残血增强特写：背景为 CSS sprite 逐帧动画（玩家/对方共用），肖像沿用 super hit 滑入滑出 */
+.desperation-showing-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* sprite 逐帧动画 */
+.desperation-showing-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-size: 100% 1900%;
+  background-position: 0% 0;
+  animation: desperation-sprite 1.5s steps(19) forwards;
+}
+
+@keyframes desperation-sprite {
+  from { background-position: 0 0; }
+  to { background-position: 0 -1900%; }
+}
+
+/* 肖像动画与 super hit 一致 */
+.desperation-showing-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: superhit-slide 2s ease-out forwards;
+}
+
+.desperation-showing-portrait.from-right {
   animation-name: superhit-slide-mirror;
 }
 

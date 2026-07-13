@@ -99,8 +99,9 @@ const handleStart = () => {
     type: isDoubles.value ? 'doubles' : 'singles'
   }
   if (selectedChar.value) {
-    if(selectedChar.value !== 'TENZEN') { // 未开发角色进行拦截
-      window.alert('现在只做了天善的嘻嘻')
+    const done = ['TENZEN', 'SHIROHA']
+    if(!done.includes(selectedChar.value)) { // 未开发角色进行拦截
+      window.alert('现在只做了天善还有白羽的嘻嘻')
       return
     }
     query.partner = selectedChar.value

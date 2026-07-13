@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { CHARACTER_DIALOG_DATA } from './Character'
 import { playCharacterSound } from './audio'
+import { DESPERATION_ACTIVE_DELAY } from './constants'
 
 // UI 反馈管理器：评价浮字 / 对话框 / Super Hit 特写 / Miss 特效 / 领域特写
 export class UIEffects {
@@ -12,6 +13,7 @@ export class UIEffects {
     this.showingEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
     this.missEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true, damage: 0 })
     this.domainShowingEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
+    this.desperationShowingEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
     this.dialog = reactive({ visible: false, characterId: '', text: '', expression: '', isPlayer: true })
 
     this._centerTitleTimeout = null
@@ -19,6 +21,7 @@ export class UIEffects {
     this._missEffectTimeout = null
     this._domainEffectTimeout = null
     this._domainDescTimeout = null
+    this._desperationEffectTimeout = null
     this._dialogTimeout = null
   }
 
@@ -46,7 +49,8 @@ export class UIEffects {
   }
 
   // 中央标题
-  showCenterTitle(text, isRedBg) {
+  // time: 显示时间
+  showCenterTitle(text, isRedBg, time = 2000) {
     this.centerTitle.text = text
     this.centerTitle.isRedBg = isRedBg
     this.centerTitle.visible = true
@@ -54,21 +58,21 @@ export class UIEffects {
     if (this._centerTitleTimeout) clearTimeout(this._centerTitleTimeout)
     this._centerTitleTimeout = setTimeout(() => {
       this.centerTitle.visible = false
-    }, 2000)
+    }, time)
   }
 
-  // Super Hit 专用：中央标题 + 屏幕中央肖像
-  // characterId 和 voiceIdx 用于从 skill 对话数据中取表情图片
-  showSuperHitEffect(title, isRedBg, isPlayer, characterId, voiceIdx) {
+  // Super Hit / Counter Hit 专用：中央标题 + 屏幕中央肖像
+  // voiceType 决定从哪种对话数据（skill / counter）中取表情图片
+  showSuperHitEffect(title, isRedBg, isPlayer, characterId, voiceIdx, voiceType = 'skill') {
     this.showCenterTitle(title, isRedBg)
     this.showingEffect.visible = true
     this.showingEffect.isPlayer = isPlayer
     this.showingEffect.characterId = characterId
 
-    // 从 skill 对话数据中取表情，缺失时回退到 'showing'
-    const skillList = CHARACTER_DIALOG_DATA[characterId]?.skill
-    if (skillList && voiceIdx >= 0 && voiceIdx < skillList.length) {
-      this.showingEffect.expression = skillList[voiceIdx].expression
+    // 从对应对话数据中取表情，缺失时回退到 'showing'
+    const voiceList = CHARACTER_DIALOG_DATA[characterId]?.[voiceType]
+    if (voiceList && voiceIdx >= 0 && voiceIdx < voiceList.length) {
+      this.showingEffect.expression = voiceList[voiceIdx].expression
     } else {
       this.showingEffect.expression = 'showing'
     }
@@ -99,6 +103,31 @@ export class UIEffects {
     }, 2000)
   }
 
+  // HP 归零时显示失败特写：对话框 + 屏幕中央人物肖像，使用 fail 语音/文本
+  // 返回特写持续时长（ms），供引擎在特写结束后再触发 KO 流程
+  showFailEffect(characterId, isPlayer, damage, characterGetter) {
+    const failList = CHARACTER_DIALOG_DATA[characterId]?.fail
+    const charId = isPlayer ? characterGetter.player().id : characterGetter.opponent().id
+    const idx = 0
+    if (failList && failList.length > 0) {
+      playCharacterSound(charId, 'fail')
+      this.showDialog(characterId, 'fail', idx, isPlayer)
+
+      this.missEffect.characterId = characterId
+      this.missEffect.expression = failList[idx].expression
+      this.missEffect.isPlayer = isPlayer
+      this.missEffect.damage = damage
+      this.missEffect.visible = true
+    }
+
+    const duration = 2000
+    if (this._missEffectTimeout) clearTimeout(this._missEffectTimeout)
+    this._missEffectTimeout = setTimeout(() => {
+      this.missEffect.visible = false
+    }, duration)
+    return duration
+  }
+
   // 领域展开时显示对话框 + 屏幕中央人物肖像 + 先后显示 title/desc
   showDomainEffect(characterId, isPlayer) {
     const zoneList = CHARACTER_DIALOG_DATA[characterId]?.zone
@@ -125,11 +154,33 @@ export class UIEffects {
     }, 2500)
   }
 
-  // 取角色 skill 语音对应的特写标题，缺失时用 fallback
-  getSkillTitle(characterId, voiceIdx, fallback) {
-    const skillList = CHARACTER_DIALOG_DATA[characterId]?.skill
-    if (skillList && voiceIdx >= 0 && voiceIdx < skillList.length) {
-      return skillList[voiceIdx].title
+  // 残血增强触发时显示对话框 + 屏幕中央人物肖像 + 中央标题
+  showDesperationEffect(characterId, isPlayer) {
+    const list = CHARACTER_DIALOG_DATA[characterId]?.desperation
+    if (!list || list.length === 0) return
+    const voiceIdx = playCharacterSound(characterId, 'desperation')
+    const idx = (voiceIdx >= 0 && voiceIdx < list.length) ? voiceIdx : Math.floor(Math.random() * list.length)
+    this.showDialog(characterId, 'desperation', idx, isPlayer)
+
+    this.desperationShowingEffect.characterId = characterId
+    this.desperationShowingEffect.expression = list[idx].expression
+    this.desperationShowingEffect.isPlayer = isPlayer
+    this.desperationShowingEffect.visible = true
+
+    this.showCenterTitle(list[idx].title, !isPlayer, DESPERATION_ACTIVE_DELAY)
+
+    if (this._desperationEffectTimeout) clearTimeout(this._desperationEffectTimeout)
+    this._desperationEffectTimeout = setTimeout(() => {
+      this.desperationShowingEffect.visible = false
+    }, 2000)
+  }
+
+  // 取角色语音对应的特写标题，缺失时用 fallback
+  // voiceType 决定从哪种对话数据（skill / counter）中取 title
+  getSkillTitle(characterId, voiceIdx, fallback, voiceType = 'skill') {
+    const voiceList = CHARACTER_DIALOG_DATA[characterId]?.[voiceType]
+    if (voiceList && voiceIdx >= 0 && voiceIdx < voiceList.length) {
+      return voiceList[voiceIdx].title
     }
     return fallback
   }
@@ -141,6 +192,7 @@ export class UIEffects {
     this.showingEffect.visible = false
     this.missEffect.visible = false
     this.domainShowingEffect.visible = false
+    this.desperationShowingEffect.visible = false
     this.dialog.visible = false
     this.clearTimeouts()
   }
@@ -152,6 +204,7 @@ export class UIEffects {
     if (this._missEffectTimeout) { clearTimeout(this._missEffectTimeout); this._missEffectTimeout = null }
     if (this._domainEffectTimeout) { clearTimeout(this._domainEffectTimeout); this._domainEffectTimeout = null }
     if (this._domainDescTimeout) { clearTimeout(this._domainDescTimeout); this._domainDescTimeout = null }
+    if (this._desperationEffectTimeout) { clearTimeout(this._desperationEffectTimeout); this._desperationEffectTimeout = null }
     if (this._dialogTimeout) { clearTimeout(this._dialogTimeout); this._dialogTimeout = null }
   }
 }

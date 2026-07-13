@@ -28,13 +28,17 @@ export const DOMAIN_MAX_ROUNDS = 15
 export const DOMAIN_FIXED_HEAL = 8
 export const DOMAIN_ACTIVE_DELAY = 3500
 
+// —— 残血增强系统 ——
+export const DESPERATION_HP_THRESHOLD = 0.3 // HP 低于 30% 触发
+export const DESPERATION_ACTIVE_DELAY = 3500 // 残血增强特写延时
+
 // —— 能量获取倍率 ——
 export const HIT_ENERGY_MULTIPLIER = 4      // 击球时能量 = 此值
-export const MISS_ENERGY_RATIO = 1            // 失误时能量 = 受到伤害 × 此值
+export const MISS_ENERGY_RATIO = 2            // 失误时能量 = 受到伤害 × 此值
 
 // —— Super Hit ——
 export const SUPER_HIT_STAGE = 4
-export const SUPER_HIT_SERVE_DELAY = 2200
+export const SUPER_HIT_SERVE_DELAY = 2000
 
 // —— Miss Hit ——
 export const MISS_HIT_SERVE_DELAY = 1500

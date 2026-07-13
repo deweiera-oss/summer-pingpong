@@ -19,19 +19,45 @@ export const CHARACTER_NAME = {
 }
 
 export const CHARACTER_AUDIO_COUNTS = {
-  HAIRI:  { common: 7, skill: 3, stagger: 1, hurt: 2, zone: 1 },
-  TENZEN: { common: 7, skill: 2, stagger: 0, hurt: 1, zone: 1 },
-  SHIROHA: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  AO: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  CHIBUSASAN: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  KAMOME: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  KDWAMOTE: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  KYOKO: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  MIKI: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  RYOICHI: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  SHIKI: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  TSUMUGI: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 },
-  UMI: { common: 0, skill: 0, stagger: 0, hurt: 0, zone: 0 }
+  HAIRI: {
+    common: 9, skill: 3, stagger: 5, smash: 2, counter: 4, covered: 3, protected: 1, hurt: 5, banished: 1, cleansed: 1, ultimate: 1, zone: 3, desperation: 1, fail: 1
+  },
+  TENZEN: {
+    common: 8, skill: 2, stagger: 4, smash: 2, counter: 2, covered: 3, protected: 1, hurt: 4, banished: 1, cleansed: 1, ultimate: 1, zone: 3, desperation: 1, fail: 1
+  },
+  SHIROHA: {
+    common: 6, skill: 2, stagger: 4, smash: 1, counter: 2, covered: 3, protected: 1, hurt: 3, banished: 1, cleansed: 1, ultimate: 1, zone: 3, desperation: 1, fail: 1
+  },
+  AO: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  CHIBUSASAN: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  KAMOME: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  KDWAMOTE: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  KYOKO: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  MIKI: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  RYOICHI: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  SHIKI: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  TSUMUGI: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  },
+  UMI: {
+    common: 0, skill: 0, stagger: 0, smash: 0, counter: 0, covered: 0, protected: 0, hurt: 0, banished: 0, cleansed: 0, ultimate: 0, zone: 0, desperation: 0, fail: 0
+  }
 }
 
 export const CHARACTER_DIALOG_DATA = {
@@ -42,7 +68,7 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '别迷上我了！', expression: 'smile' },
       { text: '喝！', expression: 'smile' },
       { text: '小菜一碟', expression: 'smile' },
-      { text: '哟！', expression: 'normol' },
+      { text: '哟！', expression: 'normal' },
       { text: '这个怎么样！', expression: 'shout' },
       { text: '嘿！', expression: 'smile' },
       { text: '还差得远呢！', expression: 'smile' },
@@ -53,10 +79,11 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '堕天流·封印绷带', expression: 'shout', title: "羽依里的堕天流·封印绷带" },
     ],
     stagger: [
-      { text: '糟了！', expression: 'silence', title: "羽依里把球打到了高处！" },
-      { text: '额啊', expression: 'silence', title: "羽依里把球打到了高处！" },
-      { text: '等等！', expression: 'silence', title: "羽依里把球打到了高处！" },
-      { text: '唔！这是何等的威力！', expression: 'silence', title: "羽依里把球打到了高处！" }
+      { text: '糟了！', expression: 'hurt', title: "羽依里把球打到了高处" },
+      { text: '额啊', expression: 'hurt', title: "羽依里把球打到了高处" },
+      { text: '等等！', expression: 'hurt', title: "羽依里把球打到了高处" },
+      { text: '糟了，我的球拍！', expression: 'hurt', title: "羽依里把球打到了高处！" },
+      { text: '唔！这是何等的威力！', expression: 'hurt', title: "羽依里把球打到了高处！" }
     ],
     smash: [
       { text: '去吧！！！', expression: 'shout' },
@@ -64,27 +91,54 @@ export const CHARACTER_DIALOG_DATA = {
     ],
     counter: [
       { text: '回敬你！', expression: 'shout', title: "羽依里应战了！" },
-      { text: '还算是有点威力啊！', expression: 'smile', title: "羽依里应战了！" },
+      { text: '有点威力啊！', expression: 'smile', title: "羽依里应战了！" },
+      { text: '得手了！', expression: 'smile', title: "羽依里把球打回去了！" },
+      { text: '就是那里！', expression: 'smile', title: "羽依里把球打回去了！" },
+    ],
+    covered: [
+      { text: '得救了...', expression: 'smile' },
+      { text: '谢谢！', expression: 'smile' },
+      { text: '不愧是搭档！', expression: 'smile' },
+    ],
+    protected: [
+      { text: '我没事', expression: 'smile' },
     ],
     hurt:[
       { text: '等等！', expression: 'hurt' },
-      { text: '真的假的！', expression: 'hurt' }
+      { text: '真的假的！', expression: 'hurt' },
+      { text: '痛！', expression: 'hurt' },
+      { text: '额啊！', expression: 'hurt' },
+      { text: '唔额！', expression: 'hurt' },
+    ],
+    banished: [
+      { text: '呃啊啊啊啊啊啊啊啊啊啊——————————', expression: 'shout', title: "羽依里被击飞了！" },
+    ],
+    cleansed: [
+      { text: '抱歉，我现在回来了', expression: 'smile', title: '羽依里把球拍捡起来了！' },
     ],
     ultimate: [
       { text: '堕天流·妖精解放', expression: 'shout', title: "羽依里的堕天流·妖精解放" },
     ],
     zone: [
-      { text: '鹰原————，羽依里————！', expression: 'shout', title: '羽依里展开了领域！', desc: '球拍的耐久正在自动回复！' }
+      { text: '鹰原————，羽依里————！', expression: 'shout', title: '羽依里展开了领域！', desc: '球拍的耐久正在自动回复！' },
+      { text: '城市男孩可不是闹着玩的！', expression: 'shout', title: '羽依里展开了领域！', desc: '球拍的耐久正在自动回复！' },
+      { text: '让你见识一下觉醒了乒乓球之魂的我！', expression: 'shout', title: '羽依里展开了领域！', desc: '球拍的耐久正在自动回复！' }
+    ],
+    desperation: [
+      { text: '没错......我就是你的死神！', expression: 'normal', title: "羽依里在危机中，能力大幅度提升了！" },
+    ],
+    fail: [
+      { text: '已经...不行了......', expression: 'hurt' },
     ]
   },
   TENZEN: {
     common: [
-      { text: '可以啊', expression: 'normol' },
-      { text: '怎么样', expression: 'normol' },
+      { text: '可以啊', expression: 'normal' },
+      { text: '怎么样', expression: 'normal' },
       { text: '继续来啊', expression: 'shout' },
       { text: '不坏', expression: 'smile' },
       { text: '让我认清你的存在！', expression: 'smile' },
-      { text: '太慢了！', expression: 'normol' },
+      { text: '太慢了！', expression: 'normal' },
       { text: '哼！', expression: 'silence' },
       { text: '怎么了', expression: 'silence' },
     ],
@@ -94,7 +148,9 @@ export const CHARACTER_DIALOG_DATA = {
     ],
     stagger: [
       { text: '呃！', expression: 'silence', title: "天善把球打到了高处！" },
-      { text: '唔...这种程度...', expression: 'silence', title: "天善把球打到了高处！" },
+      { text: '唔...意料之中...', expression: 'silence', title: "天善把球打到了高处！" },
+      { text: '唔...球拍消失术吗...', expression: 'silence', title: "天善把球打到了高处" },
+      { text: '我的乒乓球之魂还留着呢...', expression: 'silence', title: "天善把球打到了高处" },
     ],
     smash: [
       { text: '你觉得我会看漏吗？！', expression: 'show_shout' },
@@ -104,49 +160,99 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '汉谟拉比炮·天！', expression: 'showing', title: "天善把球打回来了！" },
       { text: '不是那种程度的东西吧！', expression: 'show_shout', title: "天善把球打回来了！" },
     ],
+    covered: [
+      { text: '我就知道你能接住', expression: 'smile' },
+      { text: '感谢！', expression: 'smile' },
+      { text: '真是双打的天才啊', expression: 'smile' },
+    ],
+    protected: [
+      { text: '才这种程度吗？', expression: 'silence' },
+    ],
     hurt: [
+      { text: '噶呼！', expression: 'shout' },
+      { text: '还没完呢！', expression: 'shout' },
+      { text: '啊...很好......', expression: 'silence' },
       { text: '不坏', expression: 'silence' },
-      { text: '噶呼！', expression: 'shout' }
+    ],
+    banished: [
+      { text: '这种力量......啊啊啊啊啊啊啊啊！', expression: 'shout', title: '天善被击飞了！' },
+    ],
+    cleansed: [
+      { text: '回应刚才的那一球吧。', expression: 'normal', title: '天善把球拍捡起来了！' },
     ],
     ultimate: [
       { text: '这就是我的全力！', expression: 'show_shout', title: "天善的全力一击！" },
     ],
     zone: [
-      { text: '哈啊哈啊，好爽好爽啊——！', expression: 'domain', title: '天善展开了领域！', desc: '击球图标变成了五个！' }
+      { text: '哈啊哈啊，好爽好爽啊——！', expression: 'domain', title: '天善展开了领域！', desc: '击球图标变成了五个！' },
+      { text: '让你见识一下我的及天之力！', expression: 'domain', title: '天善展开了领域！', desc: '击球图标变成了五个！' },
+      { text: '感受我的压迫感吧！', expression: 'domain', title: '天善展开了领域！', desc: '击球图标变成了五个！' }
+    ],
+    desperation: [
+      { text: '倾听我灵魂的方向吧！', expression: 'shout', title: "天善在危机中，能力大幅度提升了！" },
+    ],
+    fail: [
+      { text: '哈啊...我玩的很开心...', expression: 'smile' },
     ]
   },
   SHIROHA: {
     common: [
-      { text: '诶', expression: '' },
-      { text: '呀', expression: '' },
-      { text: '看招！', expression: '' },
-      { text: '诶！', expression: '' },
-      { text: '呀！', expression: '' },
-      { text: '看我这招！', expression: '' },
+      { text: '诶', expression: 'front_o' },
+      { text: '呀', expression: 'slide_normal' },
+      { text: '看招！', expression: 'normal' },
+      { text: '诶！', expression: 'slide_hand_x' },
+      { text: '呀！', expression: 'front_hand_x_shout' },
+      { text: '看我这招！', expression: 'front_mad' },
     ],
     skill: [
-      { text: '鸣濑之漩涡！', expression: '', title: "" },
-      { text: '这样就...嗯！', expression: '', title: "" },
+      { text: '鸣濑之漩涡！', expression: 'slide_hand_x', title: "白羽的鸣濑流·鸣濑之漩涡" },
+      { text: '这样就...嗯！', expression: 'front_mad', title: "白羽把球打回来了！" },
     ],
     stagger: [
-      { text: '啊...', expression: '', title: "白羽把球打到了高处！" },
-      { text: '糟了', expression: '', title: "白羽把球打到了高处！" },
+      { text: '啊...', expression: '', title: "白羽把球打到了高处" },
+      { text: '糟了', expression: '', title: "白羽把球打到了高处" },
+      { text: '啊...球拍...', expression: '', title: "白羽把球打到了高处！" },
+      { text: '手麻了...', expression: '', title: "白羽把球打到了高处！" },
     ],
     smash: [
-      { text: '唔......嗯！', expression: '' }
+      { text: '唔......嗯！', expression: 'front_pout' }
     ],
     counter: [
-      { text: '这种程度轻松的很！', expression: '', title: "白羽把球打回来了！" },
-      { text: '我都看穿了！', expression: '', title: "白羽把球打回来了！" },
+      { text: '这种程度轻松的很！', expression: 'slide_tsun', title: "白羽把球打回来了！" },
+      { text: '我都看穿了！', expression: 'slide_tsun', title: "白羽把球打回来了！" },
+    ],
+    covered: [
+      { text: '啊...谢谢...', expression: '' },
+      { text: '我会注意的...', expression: '' },
+      { text: '我相信你', expression: '' },
+    ],
+    protected: [
+      { text: '没事', expression: '' },
     ],
     hurt:[
-      { text: '', expression: '' },
+      { text: '呀！', expression: 'slide_hurt' },
+      { text: '呃啊...', expression: 'slide_hurt' },
+      { text: '好过分', expression: 'front_embarrassed' },
+    ],
+    banished: [
+      { text: '额啊啊啊啊啊啊啊啊————！', expression: '', title: '白羽被击飞了！' },
+    ],
+    cleansed: [
+      { text: '我还没有输', expression: '', title: '白羽把球拍捡起来了！' },
     ],
     ultimate: [
       { text: '嗯嗯嗯......超灵弹————！', expression: 'shout', title: "白羽的超灵弹" },
     ],
     zone: [
-      { text: '', expression: '', title: '', desc: '' }
+      { text: '灵魂灼验！', expression: 'front_hand_x_shout', title: '白羽展开了领域！', desc: '击球位置被迷惑了！' },
+      { text: '我不喜欢输掉！', expression: 'slide_tsun', title: '白羽展开了领域！', desc: '击球位置被迷惑了！' },
+      { text: '我才不是孤单一人！', expression: 'front_mad', title: '白羽展开了领域！', desc: '击球位置被迷惑了！' }
+    ],
+    desperation: [
+      { text: '我应该说过，让你不要管我了吧......!', expression: 'front_mad', title: "白羽在危机中，能力大幅度提升了！" },
+    ],
+    fail: [
+      { text: '啊...遗憾......', expression: 'front_embarrassed' },
     ]
   },
   TEST: {
@@ -165,11 +271,35 @@ export const CHARACTER_DIALOG_DATA = {
     counter: [
       { text: '', expression: '', title: "" }
     ],
+    cover: [
+
+    ],
+    covered: [
+
+    ],
+    protected: [
+      { text: '', expression: '' },
+    ],
     hurt:[
       { text: '', expression: '' },
     ],
+    banished: [
+      { text: '', expression: '' },
+    ],
+    cleansed: [
+      { text: '', expression: '', title: '' },
+    ],
+    ultimate: [
+      { text: '', expression: '', title: "" },
+    ],
     zone: [
       { text: '', expression: '', title: '', desc: '' }
+    ],
+    desperation: [
+      { text: '', expression: '', title: "" },
+    ],
+    fail: [
+      { text: '', expression: '' },
     ]
   },
   

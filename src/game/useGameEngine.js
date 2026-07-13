@@ -29,7 +29,8 @@ import {
   HIT_POINTS_DOMAIN,
   HIT_POINT_LAYOUT_CHANGE_CHANCE,
   BALL_SCALE_NEAR,
-  DOMAIN_ACTIVE_DELAY
+  DOMAIN_ACTIVE_DELAY,
+  DESPERATION_ACTIVE_DELAY
 } from './constants'
 
 import {
@@ -42,7 +43,8 @@ import {
 import { BallAnimator } from './BallAnimator'
 import { UIEffects } from './UIEffects'
 import { updateBreakMode } from './breakSystem'
-import { DomainSystem, DOMAIN_FIXED_HEAL } from './domainSystem'
+import { DomainSystem } from './domainSystem'
+import { DesperationSystem } from './desperationSystem'
 import { OpponentAI } from './opponentAI'
 
 // ================================================================
@@ -67,12 +69,16 @@ export function useGameEngine(mode, partnerId) {
   domain.setShowEffectCallback((characterId, isPlayer) => {
     ui.showDomainEffect(characterId, isPlayer)
   })
+  const desperation = new DesperationSystem(player, opponent)
+  desperation.setShowEffectCallback((characterId, isPlayer) => {
+    ui.showDesperationEffect(characterId, isPlayer)
+  })
   const opponentAI = new OpponentAI()
 
   // ── 击球点 ──
   const hitPointCount = ref(3)
   const hitPointIconType = ref('tap')
-  const activeHitIndex = ref(-1)
+  const activeHitIndex = ref(-1) // 和ball.targetHitIndex不同，其职责是为UI层提供高亮的击球图标索引（可被白羽篡改）
   const hitPointStages = reactive([0, 0, 0, 0, 0])
   const currentLayoutIndex = ref(0) // 当前使用的位置组索引
   let lastDomainMode = false // 用于检测领域模式切换时重置位置组
@@ -125,11 +131,11 @@ export function useGameEngine(mode, partnerId) {
   // ================================================================
 
   function getHitPointCount() {
-    return opponent.inDomainMode ? 5 : 3
+    return domain.getOpponentHitPointCount(3)
   }
 
   function getLayouts() {
-    return opponent.inDomainMode ? HIT_POINTS_DOMAIN : HIT_POINTS_NORMAL
+    return domain.opponentUseDomainLayouts() ? HIT_POINTS_DOMAIN : HIT_POINTS_NORMAL
   }
 
   function getHitPointPositions() {
@@ -168,9 +174,10 @@ export function useGameEngine(mode, partnerId) {
 
   // 领域模式切换时重置位置组到第一组
   function checkDomainLayoutReset() {
-    if (opponent.inDomainMode !== lastDomainMode) {
+    const useDomain = domain.opponentUseDomainLayouts()
+    if (useDomain !== lastDomainMode) {
       currentLayoutIndex.value = 0
-      lastDomainMode = opponent.inDomainMode
+      lastDomainMode = useDomain
     }
   }
 
@@ -240,7 +247,13 @@ export function useGameEngine(mode, partnerId) {
     hitPointCount.value = getHitPointCount()
     const targetIndex = getRandomTargetIndex()
     ball.targetHitIndex = targetIndex
-    activeHitIndex.value = targetIndex
+
+    // 对手领域技能的发球时效果
+    domain.onOpponentServe({
+      hitPointCount: hitPointCount.value,
+      activeHitIndex: activeHitIndex.value,
+      setActiveHitIndex: (idx) => { activeHitIndex.value = idx }
+    })
 
     if (!opponentAI.superAudioPending) {
       const voiceIdx = playCharacterSound(opponent.id, 'common')
@@ -272,7 +285,7 @@ export function useGameEngine(mode, partnerId) {
     hitPointCount.value = 1
     const targetIndex = 0
     ball.targetHitIndex = targetIndex
-    activeHitIndex.value = targetIndex
+    activeHitIndex.value = -1 // 重置高亮提示
 
     playerServeEffect.visible = true
 
@@ -311,7 +324,7 @@ export function useGameEngine(mode, partnerId) {
     else processHit('miss')
   }
 
-  // 处理玩家成功击球（excellent/great/good）
+  // 处理玩家击球
   function processHit(quality) {
     if (roundResolved.value) return
     roundResolved.value = true
@@ -324,49 +337,57 @@ export function useGameEngine(mode, partnerId) {
       playerServeEffect.visible = false
     }
 
+    activeHitIndex.value = -1 // 重置高亮提示
+
     if (quality === 'miss') return processMiss()
 
     const hitIndex = ball.targetHitIndex
     const isStageSuper = hitPointStages[hitIndex] >= SUPER_HIT_STAGE
-    // superRallyActive 时所有击球均为 super；否则需该点阶段达到 SUPER_HIT_STAGE
-    const isSuper = isStageSuper || superRallyActive.value
+    // super rally 期间依旧进行 super hit 判定；判定不是 super 时变为 counter
+    const isSuper = isStageSuper
+    const isCounter = !isSuper && superRallyActive.value
 
-    // 成功击球升级该点阶段（封顶 SUPER_HIT_STAGE）— superRallyActive 时不升级
-    if (!superRallyActive.value && hitPointStages[hitIndex] < SUPER_HIT_STAGE) {
+    // 成功击球升级该点阶段（封顶 SUPER_HIT_STAGE）
+    if (hitPointStages[hitIndex] < SUPER_HIT_STAGE) {
       hitPointStages[hitIndex]++
       if (hitPointStages[hitIndex] >= SUPER_HIT_STAGE) {
         playSuperReadySound()
       }
     }
 
-    // 播放角色语音与对话框（super 用 skill 语音，否则 common）
-    const soundType = isSuper ? 'skill' : 'common'
+    // 播放角色语音与对话框（super → skill，counter → counter，普通 → common）
+    const soundType = isSuper ? 'skill' : (isCounter ? 'counter' : 'common')
     const voiceIdx = playCharacterSound(player.id, soundType)
     ui.showDialog(player.id, soundType, voiceIdx, true)
 
-    // super hit：重置该点阶段、弹出特写
+    // super hit：重置该点阶段、弹出特写、首次触发进入 super rally
     if (isSuper) {
-      if (!superRallyActive.value) hitPointStages[hitIndex] = 0
-      const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`)
-      ui.showSuperHitEffect(title, false, true, player.id, voiceIdx)
+      hitPointStages[hitIndex] = 0
+      const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'skill')
+      ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'skill')
       playSuperHitSound()
-      // 玩家首次触发 super hit → 进入 super rally 连击模式
       if (!superRallyActive.value) {
         superRallyActive.value = true
         currentSpeed.value = SUPER_RALLY_START_SPEED
       }
+    } else if (isCounter) {
+      // counter hit：UI 效果类似 super hit，但使用 counter 语音与文本
+      const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'counter')
+      ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'counter')
+      playSuperHitSound()
     }
 
     const effQuality = (quality === 'excellent' && player.inBreakMode) ? 'great' : quality
     totalHits.value++
-    applyHitResult(effQuality, isSuper, hitIndex)
+    applyHitResult(effQuality, isSuper || isCounter, hitIndex)
     updateBreakMode(player, true, hitPointIconType)
     maybeChangeLayout() // 击球成功后有概率切换位置组
     domain.updateRounds() // 每次玩家击球算一个领域回合
   }
 
   // 应用击球评价的统一效果：反馈浮字 / 音效 / 能量 / 韧性 / 回球 / 对手接球
-  function applyHitResult(quality, isSuper, hitIndex) {
+  // isSpecial 表示是否为 super hit 或 counter hit（需延时回球等特写播完）
+  function applyHitResult(quality, isSpecial, hitIndex) {
     const { font, sound } = HIT_FEEDBACK[quality]
     const hitX = getHitPointX(hitIndex)
     const hitY = getHitPointY(hitIndex)
@@ -382,16 +403,20 @@ export function useGameEngine(mode, partnerId) {
     // 韧性消耗/恢复
     applyPlayerBreak(quality)
 
-    // 球回向对手（super hit 延时等特写播完）
-    triggerReturnBall(isSuper)
+    // 球回向对手（super/counter hit 延时等特写播完）
+    triggerReturnBall(isSpecial)
 
     // 对手接球判定
-    scheduleOpponentReturn(quality)
+    scheduleOpponentReturn(quality, isSpecial)
   }
 
   // 玩家本次击球对自身韧性的影响
   function applyPlayerBreak(quality) {
-    if (player.inDomainMode) player.healBreak(DOMAIN_FIXED_HEAL)
+    const heal = domain.getPlayerBreakHeal()
+    if (heal > 0) {
+      player.healBreak(heal)
+      return
+    }
     if (quality === 'excellent') {
       player.damageBreak(Math.round(currentSpeed.value * 2.5))
     } else {
@@ -400,12 +425,15 @@ export function useGameEngine(mode, partnerId) {
   }
 
   // 对手接球判定回调
-  function scheduleOpponentReturn(quality) {
+  // isSpecial 表示玩家本次击球为 super hit 或处于 super rally 期间
+  function scheduleOpponentReturn(quality, isSpecial) {
     const isCleanExcellent = quality === 'excellent'
     const breakMultiplier = isCleanExcellent ? 5 : 2.5
 
     let opponentMisses = false
-    if (isCleanExcellent) {
+    // 玩家 super hit 或 super rally 期间，great 评分也可进行失误判定
+    const canMiss = isCleanExcellent || (isSpecial && quality === 'great')
+    if (canMiss) {
       const graceRounds = OPPONENT_GRACE_ROUNDS[mode] || 0
       const inGrace = totalHits.value <= graceRounds
       if (!inGrace) {
@@ -416,7 +444,9 @@ export function useGameEngine(mode, partnerId) {
 
     onBallReturnedCallback = () => {
       let isOpponentSuper = false
-      let needDomainActivation = false
+      let isOpponentCounter = false
+      let needDesperation = false
+      let needDomainActivationCount = 0
 
       if (opponentMisses) { // 对手失误
         totalHits.value = 0 // 重置这轮累计击球数
@@ -426,19 +456,26 @@ export function useGameEngine(mode, partnerId) {
         superRallyActive.value = false // super rally 结束
         rallyCount.value = 0
         opponentAI.resetSuperCount()
-        ui.showMissEffect(opponent.id, false, oppDamage, { player: () => player, opponent: () => opponent })
+        checkGameOver(oppDamage)
+        // HP 归零时不检测 hurt 和 domain/desperation 特效，由此前的 endGame 只播放 fail 特写
+        if (!opponent.isDefeated()) {
+          ui.showMissEffect(opponent.id, false, oppDamage, { player: () => player, opponent: () => opponent })
+          needDesperation = desperation.checkActivation('opponent')
+          needDomainActivationCount = domain.checkActivation(needDesperation) // 传入 needDesperation 为了确定是否延时进行特效播放避免时间线重合
+        }
 
-        needDomainActivation = domain.checkActivation()
       } else {
-        // super rally 期间对手所有击球均为 super；否则走原有概率判定
-        isOpponentSuper = superRallyActive.value || opponentAI.checkSuperHit()
-        if (isOpponentSuper) {
-          const voiceIdx = playCharacterSound(opponent.id, 'skill')
-          ui.showDialog(opponent.id, 'skill', voiceIdx, false)
-          const title = ui.getSkillTitle(opponent.id, voiceIdx, `${opponent.name}把球接回去了！`)
-          ui.showSuperHitEffect(title, true, false, opponent.id, voiceIdx)
+        // super rally 期间依旧进行 super hit 判定；判定不是 super 时变为 counter
+        isOpponentSuper = opponentAI.checkSuperHit()
+        isOpponentCounter = !isOpponentSuper && superRallyActive.value
+        if (isOpponentSuper || isOpponentCounter) {
+          const voiceType = isOpponentSuper ? 'skill' : 'counter'
+          const voiceIdx = playCharacterSound(opponent.id, voiceType)
+          ui.showDialog(opponent.id, voiceType, voiceIdx, false)
+          const title = ui.getSkillTitle(opponent.id, voiceIdx, `${opponent.name}把球接回去了！`, voiceType)
+          ui.showSuperHitEffect(title, true, false, opponent.id, voiceIdx, voiceType)
           playSuperHitSound()
-          opponentAI.resetSuperCount()
+          if (isOpponentSuper) opponentAI.resetSuperCount()
           opponentAI.superAudioPending = true
         }
         opponent.damageBreak(Math.round(currentSpeed.value * breakMultiplier))
@@ -453,13 +490,12 @@ export function useGameEngine(mode, partnerId) {
         rallyCount.value++
       }
 
-      checkGameOver()
-
       if (!gameOver.value) {
         let delay = 600
-        if (isOpponentSuper) delay += SUPER_HIT_SERVE_DELAY
+        if (isOpponentSuper || isOpponentCounter) delay += SUPER_HIT_SERVE_DELAY
         if (opponentMisses) delay += MISS_HIT_SERVE_DELAY
-        if (needDomainActivation) delay += DOMAIN_ACTIVE_DELAY
+        if (needDesperation) delay += DESPERATION_ACTIVE_DELAY
+        delay += (DOMAIN_ACTIVE_DELAY * needDomainActivationCount)
         scheduleServe(delay)
       }
     }
@@ -476,13 +512,22 @@ export function useGameEngine(mode, partnerId) {
     const resetIndex = wrongIndex !== null ? wrongIndex : ball.targetHitIndex
     hitPointStages[resetIndex] = 0
 
-    const actualDamage = player.damageHp(Math.max(3, Math.round(currentSpeed.value * 4)))
+    const actualDamage = player.damageHp(Math.round(currentSpeed.value * 4))
     player.addEnergy(actualDamage * MISS_ENERGY_RATIO)
     currentSpeed.value = NORMAL_HIT_SPEED
     superRallyActive.value = false // super rally 结束
     rallyCount.value = 0
 
-    ui.showMissEffect(player.id, true, actualDamage, { player: () => player, opponent: () => opponent })
+    let needDesperation = false
+    let needDomainActivationCount = 0
+
+    checkGameOver(actualDamage)
+    // HP 归零时跳过 hurt 和 domain/desperation 特效，由 endGame 播放 fail 特写
+    if (!player.isDefeated()) {
+      ui.showMissEffect(player.id, true, actualDamage, { player: () => player, opponent: () => opponent })
+      needDesperation = desperation.checkActivation('player')
+      needDomainActivationCount = domain.checkActivation(needDesperation) // 传入 needDesperation 为了确定是否延时进行特效播放避免时间线重合
+    }
 
     const displayX = wrongIndex !== null ? getHitPointX(wrongIndex) : getHitPointX(ball.targetHitIndex)
     ui.addFeedbackImage(HIT_FONTS.miss, displayX, getHitPointY(wrongIndex))
@@ -491,13 +536,12 @@ export function useGameEngine(mode, partnerId) {
     ball.visible = false
     roundInProgress.value = false
 
-    const needDomainActivation = domain.checkActivation()
-    checkGameOver()
 
     let delay = MISS_HIT_SERVE_DELAY + 600
-    if (needDomainActivation) delay += DOMAIN_ACTIVE_DELAY
+    if (needDesperation) delay += DESPERATION_ACTIVE_DELAY
+    delay += DOMAIN_ACTIVE_DELAY * needDomainActivationCount
 
-    // 如果需要调试将这段注释掉
+    // 如果需要开发调试UI将这段注释掉
     if (!gameOver.value) {
       schedulePlayerServe(delay)
     }
@@ -539,19 +583,26 @@ export function useGameEngine(mode, partnerId) {
   //  胜负结算
   // ================================================================
 
-  function checkGameOver() {
-    if (player.isDefeated()) endGame(false)
-    else if (opponent.isDefeated()) endGame(true)
+  function checkGameOver(lastDamage = 0) {
+    if (player.isDefeated()) endGame(false, lastDamage)
+    else if (opponent.isDefeated()) endGame(true, lastDamage)
   }
 
-  function endGame(won) {
+  function endGame(won, lastDamage) {
     gameOver.value = true
-    showKo.value = true
     playerWon.value = won
     clearAllTimeouts()
     ball.visible = false
     ball.moving = false
     roundInProgress.value = false
+
+    // 失败方先播放 fail 特写，特写结束后再显示 KO 动画
+    const loserId = won ? opponent.id : player.id
+    const isLoserPlayer = !won
+    const failDuration = ui.showFailEffect(loserId, isLoserPlayer, lastDamage, { player: () => player, opponent: () => opponent })
+    setTimeout(() => {
+      showKo.value = true
+    }, failDuration)
   }
 
   function getKoRoute() {
@@ -578,6 +629,7 @@ export function useGameEngine(mode, partnerId) {
     playerWon.value = false
 
     domain.reset()
+    desperation.reset()
 
     hitPointCount.value = 3
     hitPointIconType.value = 'tap'
@@ -621,11 +673,14 @@ export function useGameEngine(mode, partnerId) {
     feedbacks: ui.feedbacks,
     playerDomainActive: domain.playerDomainActive,
     opponentDomainActive: domain.opponentDomainActive,
+    playerDesperation: desperation.playerDesperation,
+    opponentDesperation: desperation.opponentDesperation,
     dialog: ui.dialog,
     centerTitle: ui.centerTitle,
     showingEffect: ui.showingEffect,
     missEffect: ui.missEffect,
     domainShowingEffect: ui.domainShowingEffect,
+    desperationShowingEffect: ui.desperationShowingEffect,
     playerServeMode,
     playerServeEffect,
     showKo,

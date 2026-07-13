@@ -49,7 +49,7 @@ const startLoading = async () => {
   <div v-if="showModal" class="modal-overlay" @click="startLoading">
     <div class="modal-content" @click.stop>
       <div class="modal-body">
-        <p>本项目为vue+vite前端学习作品</p>
+        <p>本项目为vue+javaScript前端学习作品</p>
         <p>灵感来自key社《summer pocket rb》中的乒乓球小游戏</p>
         <p>美术资源为游戏内截图加录音去噪处理</p>
         <p>如有侵犯请联系我删除</p>

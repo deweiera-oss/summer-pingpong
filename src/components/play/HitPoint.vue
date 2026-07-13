@@ -50,8 +50,9 @@ function onFlipEnd() {
 </script>
 
 <template>
-  <div class="hit-point" :class="{ active }" @click.stop="handleClick">
+  <div class="hit-point" @click.stop="handleClick">
     <img :src="iconSrc" alt="" class="hit-icon" :class="{ flipping }" @animationend="onFlipEnd" />
+    <div v-if="active" class="ball-preview"></div>
   </div>
 </template>
 
@@ -64,15 +65,8 @@ function onFlipEnd() {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: filter 0.2s ease, opacity 0.2s ease, left 0.3s ease, top 0.3s ease;
-  filter: brightness(0.85) saturate(0.7);
-  opacity: 0.8;
+  transition: left 0.3s ease, top 0.3s ease;
   z-index: 4;
-}
-
-.hit-point:hover {
-  filter: brightness(1.1) saturate(1);
-  opacity: 1;
 }
 
 .hit-icon {
@@ -81,6 +75,14 @@ function onFlipEnd() {
   object-fit: contain;
   user-select: none;
   -webkit-user-drag: none;
+  filter: brightness(0.85) saturate(0.7);
+  opacity: 0.8;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.hit-point:hover .hit-icon {
+  filter: brightness(1.1) saturate(1);
+  opacity: 1;
 }
 
 .hit-icon.flipping {
@@ -88,20 +90,44 @@ function onFlipEnd() {
 }
 
 @keyframes flip-horizontal-3d {
-  0% {
-    transform: scaleX(1);
+  0% { transform: scaleX(1); }
+  25% { transform: scaleX(0); }
+  50% { transform: scaleX(1); }
+  75% { transform: scaleX(0); }
+  100% { transform: scaleX(1); }
+}
+
+.ball-preview {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  
+  height: 120%;
+  aspect-ratio: 1 / 1;
+  background: url('@/assets/match_playing/tap/skill/preview/ball_preview_sprite.png') 0 0;
+  background-size: 1200% 100%;
+
+  filter: brightness(1.5) saturate(1.5);
+  
+  animation:
+    ball-preview-enter 0.4s ease-out forwards,
+    ball-preview-sprite 0.8s steps(12) infinite;
+  
+  pointer-events: none;
+  z-index: 1;
+}
+
+@keyframes ball-preview-enter {
+  from {
+    transform: translate(-50%, -50%) scale(1.8);
   }
-  25% {
-    transform: scaleX(0);
+  to {
+    transform: translate(-50%, -50%) scale(1);
   }
-  50% {
-    transform: scaleX(1);
-  }
-  75% {
-    transform: scaleX(0);
-  }
-  100% {
-    transform: scaleX(1);
-  }
+}
+
+@keyframes ball-preview-sprite {
+  from { background-position: 0% 0; }
+  to { background-position: -1200% 0; }
 }
 </style>
