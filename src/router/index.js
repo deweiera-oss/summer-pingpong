@@ -5,7 +5,7 @@ import StartPage from '@/views/StartPage.vue'
 import SayScreen from '@/views/SayPage.vue'
 import PrepareScreenPage from '@/views/PrepareScreenPage.vue'
 import PlayPage from '@/views/PlayPage.vue'
-import FinalScreenPage from '@/views/FinalScreenPage.vue'
+import ResultScreenPage from '@/views/ResultScreenPage.vue'
 import { stopBgm } from '@/composables/useBgm'
 
 const routes = [
@@ -40,9 +40,9 @@ const routes = [
     component: PlayPage
   },
   {
-    path: '/final-screen',
-    name: 'FinalScreen',
-    component: FinalScreenPage
+    path: '/result-screen',
+    name: 'ResultScreen',
+    component: ResultScreenPage
   }
 ]
 

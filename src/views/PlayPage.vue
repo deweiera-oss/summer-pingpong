@@ -22,7 +22,12 @@ import redDialogUrl from '@/assets/match_playing/item/red_dialog.png'
 import showingBgUrl from '@/assets/match_playing/bg/showing_bg.png'
 import redShowingBgUrl from '@/assets/match_playing/bg/red_showing_bg.png'
 import serveFontUrl from '@/assets/match_playing/font/serve_font.png'
+import breakFontUrl from '@/assets/match_playing/font/break_font.png'
+import smashFontUrl from '@/assets/match_playing/font/smash_font.png'
+import chanceFontUrl from '@/assets/match_playing/font/chance_font.png'
+import counterFontUrl from '@/assets/match_playing/font/counter_font.png'
 import desperationBgSpriteUrl from '@/assets/match_playing/bg/desperation_bg_sprites.png'
+import smashBgSpriteUrl from '@/assets/match_playing/bg/smash_bg_sprites.png'
 
 const expressionImages = import.meta.glob('@/assets/character/*/play_dialog/*.png', { eager: true, import: 'default' })
 const avatarLeftImages = import.meta.glob('@/assets/character/*/thumb_left.png', { eager: true, import: 'default' })
@@ -79,7 +84,11 @@ const {
   missEffect,
   domainShowingEffect,
   desperationShowingEffect,
+  breakShowingEffect,
+  breakRecoverEffect,
+  smashChanceEffect,
   playerServeEffect,
+  playerSmashChanceMode,
   showKo,
   playerWon,
   gameOver,
@@ -109,6 +118,22 @@ const domainPortraitSrc = computed(() =>
 
 const desperationPortraitSrc = computed(() =>
   getExpressionUrl(desperationShowingEffect.characterId, desperationShowingEffect.expression)
+)
+
+const breakPortraitSrc = computed(() =>
+  getExpressionUrl(breakShowingEffect.characterId, breakShowingEffect.expression)
+)
+
+const breakRecoverPortraitSrc = computed(() =>
+  getExpressionUrl(breakRecoverEffect.characterId, breakRecoverEffect.expression)
+)
+
+const smashChancePortraitSrc = computed(() =>
+  getExpressionUrl(smashChanceEffect.characterId, smashChanceEffect.expression)
+)
+
+const smashChanceFontBrSrc = computed(() =>
+  smashChanceEffect.isCounter ? counterFontUrl : chanceFontUrl
 )
 
 const currentBgUrl = computed(() => {
@@ -258,7 +283,7 @@ function hitPointStyle(index) {
       <Transition name="title-fade">
         <div v-if="desperationShowingEffect.visible" class="desperation-showing-overlay">
           <div
-            class="desperation-showing-bg"
+            class="showing-sprite-bg"
             :style="{ backgroundImage: `url(${desperationBgSpriteUrl})` }"
           ></div>
           <div class="domain-showing-mask"></div>
@@ -269,6 +294,49 @@ function hitPointStyle(index) {
             class="desperation-showing-portrait"
             :class="{ 'from-right': !desperationShowingEffect.isPlayer }"
           />
+        </div>
+      </Transition>
+
+      <Transition name="title-fade">
+        <div v-if="breakShowingEffect.visible" class="break-showing-overlay">
+          <img
+            v-if="breakPortraitSrc"
+            :src="breakPortraitSrc"
+            alt=""
+            class="break-showing-portrait"
+            :class="{ 'from-right': !breakShowingEffect.isPlayer }"
+          />
+          <img v-if="!breakShowingEffect.hideFont" :src="breakFontUrl" alt="" class="break-font" />
+        </div>
+      </Transition>
+
+      <Transition name="title-fade">
+        <div v-if="breakRecoverEffect.visible" class="break-recover-overlay">
+          <img
+            v-if="breakRecoverPortraitSrc"
+            :src="breakRecoverPortraitSrc"
+            alt=""
+            class="break-recover-portrait"
+            :class="{ 'from-right': !breakRecoverEffect.isPlayer }"
+          />
+        </div>
+      </Transition>
+
+      <Transition name="title-fade">
+        <div v-if="smashChanceEffect.visible" class="smash-chance-overlay">
+          <div
+            class="showing-sprite-bg"
+            :style="{ backgroundImage: `url(${smashBgSpriteUrl})` }"
+          ></div>
+          <img
+            v-if="smashChancePortraitSrc"
+            :src="smashChancePortraitSrc"
+            alt=""
+            class="smash-chance-portrait"
+            :class="{ 'from-right': !smashChanceEffect.isPlayer }"
+          />
+          <img :src="smashFontUrl" alt="" class="smash-font-tl" />
+          <img :src="smashChanceFontBrSrc" alt="" class="chance-font-br" />
         </div>
       </Transition>
 
@@ -382,7 +450,7 @@ function hitPointStyle(index) {
   height: 80vh;
   width: auto;
   transition: clip-path 0.3s ease;
-  z-index: 20;
+  z-index: 40;
   pointer-events: none;
 }
 
@@ -733,8 +801,8 @@ function hitPointStyle(index) {
   overflow: hidden;
 }
 
-/* sprite 逐帧动画 */
-.desperation-showing-bg {
+/* sprite 逐帧动画（残血增强 / smash chance 共用） */
+.showing-sprite-bg {
   position: absolute;
   top: 0;
   left: 0;
@@ -742,10 +810,10 @@ function hitPointStyle(index) {
   height: 100%;
   background-size: 100% 1900%;
   background-position: 0% 0;
-  animation: desperation-sprite 1.5s steps(19) forwards;
+  animation: showing-sprite 1.5s steps(19) forwards;
 }
 
-@keyframes desperation-sprite {
+@keyframes showing-sprite {
   from { background-position: 0 0; }
   to { background-position: 0 -1900%; }
 }
@@ -763,6 +831,154 @@ function hitPointStyle(index) {
 
 .desperation-showing-portrait.from-right {
   animation-name: superhit-slide-mirror;
+}
+
+/* ── Break Showing Effect ── */
+/* break 特写：对话框 + 中央标题 + 屏幕中间肖像 + break_font（位于屏幕中心偏下，对话框上方） */
+.break-showing-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 肖像动画与 super hit 一致 */
+.break-showing-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: superhit-slide 2s ease-out forwards;
+}
+
+.break-showing-portrait.from-right {
+  animation-name: superhit-slide-mirror;
+}
+
+/* break_font：位于屏幕中心偏下（视觉上在对话框上方），高度从 0 增长到 20vh */
+.break-font {
+  position: absolute;
+  left: 50%;
+  bottom: 20%;
+  transform: translateX(-50%);
+  width: auto;
+  object-fit: contain;
+  z-index: 29;
+  animation: break-enter 0.5s ease-out forwards;
+}
+
+@keyframes break-enter {
+  0% {
+    height: 0;
+    opacity: 0;
+  }
+  100% {
+    height: 20vh;
+    opacity: 1;
+  }
+}
+
+@keyframes break-leave {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ── Break Recover Effect ── */
+/* break 恢复特写：对话框 + 中央标题 + 屏幕中间肖像（无字体图片） */
+.break-recover-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.break-recover-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: superhit-slide 2s ease-out forwards;
+}
+
+.break-recover-portrait.from-right {
+  animation-name: superhit-slide-mirror;
+}
+
+/* ── Smash Chance Showing Effect ── */
+/* smash chance 特写：对话框 + 屏幕中间肖像 + smash_font(左上) + chance_font(右下) + sprite 背景 */
+.smash-chance-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 肖像动画与 super hit 一致 */
+.smash-chance-portrait {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: superhit-slide 2s ease-out forwards;
+}
+
+.smash-chance-portrait.from-right {
+  animation-name: superhit-slide-mirror;
+}
+
+/* smash_font：位于左上角，覆盖在中间肖像上面 */
+.smash-font-tl {
+  position: absolute;
+  top: 15%;
+  left: 15%;
+  width: 40%;
+  height: auto;
+  object-fit: contain;
+  z-index: 29;
+  pointer-events: none;
+}
+
+/* chance_font：位于右下角，覆盖在中间肖像上面 */
+.chance-font-br {
+  position: absolute;
+  bottom: 15%;
+  right: 15%;
+  width: 40%;
+  height: auto;
+  object-fit: contain;
+  z-index: 29;
+  pointer-events: none;
 }
 
 .title-fade-enter-active {

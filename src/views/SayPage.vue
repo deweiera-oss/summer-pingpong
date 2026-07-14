@@ -37,6 +37,7 @@ const whiteOverlayOpacity = ref(1)
 const isFirstBackground = ref(true)
 const bgPanType = ref('')
 const bgPanDuration = ref(1)
+const blackOverlayOpacity = ref(0)
 
 let currentVoice = null
 let typewriterTimer = null
@@ -64,6 +65,7 @@ const tryAutoAdvance = () => {
 let whiteFlashState = null
 let whiteFlashRAF = null
 let whiteFlashStartTime = null
+let blackFadeRAF = null
 
 onMounted(async () => {
   chapterName.value = route.query.chapter || 'chapter1'
@@ -76,6 +78,7 @@ onMounted(async () => {
 onUnmounted(() => {
   clearTimers()
   stopWhiteFlash()
+  stopBlackFade()
   if (voiceEndTimer) {
     clearTimeout(voiceEndTimer)
     voiceEndTimer = null
@@ -155,6 +158,53 @@ const stopWhiteFlash = () => {
   }
   whiteFlashState = null
   whiteFlashStartTime = null
+}
+
+const stopBlackFade = () => {
+  if (blackFadeRAF) {
+    cancelAnimationFrame(blackFadeRAF)
+    blackFadeRAF = null
+  }
+}
+
+const executeEndingAction = (ending) => {
+  if (!ending) {
+    router.push('/prepare-screen')
+    return
+  }
+  if (ending.type === 'navigate') {
+    router.push(ending.target || '/prepare-screen')
+  }
+}
+
+const handleStoryEnd = () => {
+  const ending = storyData.value?.ending
+  if (!ending || !ending.transition) {
+    executeEndingAction(ending)
+    return
+  }
+
+  if (ending.transition === 'fade-black') {
+    const duration = ending.duration || 2000
+    let startTime = null
+    blackOverlayOpacity.value = 0
+
+    const tick = (timestamp) => {
+      if (!startTime) startTime = timestamp
+      const elapsed = timestamp - startTime
+      const progress = Math.min(elapsed / duration, 1)
+      blackOverlayOpacity.value = progress
+      if (progress >= 1) {
+        blackOverlayOpacity.value = 1
+        executeEndingAction(ending)
+        return
+      }
+      blackFadeRAF = requestAnimationFrame(tick)
+    }
+    blackFadeRAF = requestAnimationFrame(tick)
+  } else {
+    executeEndingAction(ending)
+  }
 }
 
 const applyBackgroundChange = (bgFilename, transition) => {
@@ -238,8 +288,7 @@ const playDialogueBgm = (bgmFile) => {
 
 const startDialogue = (index) => {
   if (index >= dialogues.value.length) {
-    stopBgm()
-    router.push('/prepare-screen')
+    handleStoryEnd()
     return
   }
 
@@ -348,8 +397,7 @@ const nextDialogue = () => {
   if (currentIndex.value + 1 < dialogues.value.length) {
     startDialogue(currentIndex.value + 1)
   } else {
-    stopBgm()
-    router.push('/prepare-screen')
+    handleStoryEnd()
   }
 }
 
@@ -423,6 +471,8 @@ const bgPanStyle = computed(() => {
 
     <div class="white-overlay" :style="{ opacity: whiteOverlayOpacity }"></div>
 
+    <div class="black-overlay" :style="{ opacity: blackOverlayOpacity }"></div>
+
     <div class="character-layer" :class="{ 'hidden-during-transition': isTransitioning }">
       <transition name="character-fade">
         <img
@@ -492,6 +542,7 @@ const bgPanStyle = computed(() => {
   height: 100%;
   object-fit: cover;
   object-position: center center;
+  pointer-events: none;
 }
 
 .white-overlay {
@@ -502,6 +553,17 @@ const bgPanStyle = computed(() => {
   height: 100%;
   background: #ffffff;
   z-index: 5;
+  pointer-events: none;
+}
+
+.black-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  z-index: 6;
   pointer-events: none;
 }
 
@@ -561,8 +623,7 @@ const bgPanStyle = computed(() => {
 }
 
 .character-image {
-  max-height: 90%;
-  max-width: 40%;
+  max-height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
 }
@@ -629,26 +690,26 @@ const bgPanStyle = computed(() => {
   position: relative;
   background: linear-gradient(
     to bottom,
-    rgba(64, 180, 166, 0) 0%,
+    #40b4a600 0%,
     rgba(64, 180, 166, 0.03) 8%,
-    rgba(64, 180, 166, 0.06) 20%,
-    rgba(64, 180, 166, 0.10) 40%,
-    rgba(64, 180, 166, 0.12) 60%,
-    rgba(64, 180, 166, 0.10) 80%,
-    rgba(64, 180, 166, 0.06) 92%,
-    rgba(64, 180, 166, 0.03) 97%,
+    rgba(64, 180, 166, 0.16) 20%,
+    rgba(64, 180, 166, 0.30) 40%,
+    rgba(64, 180, 166, 0.30) 50%,
+    rgba(64, 180, 166, 0.30) 60%,
+    rgba(64, 180, 166, 0.16) 80%,
+    rgba(64, 180, 166, 0.03) 92%,
     rgba(64, 180, 166, 0) 100%
   ),
   linear-gradient(
     to right,
     rgba(64, 180, 166, 0) 0%,
-    rgba(64, 180, 166, 0.04) 5%,
-    rgba(64, 180, 166, 0.08) 15%,
-    rgba(64, 180, 166, 0.11) 35%,
-    rgba(64, 180, 166, 0.12) 50%,
-    rgba(64, 180, 166, 0.11) 65%,
-    rgba(64, 180, 166, 0.08) 85%,
-    rgba(64, 180, 166, 0.04) 95%,
+    rgba(64, 180, 166, 0.14) 5%,
+    rgba(64, 180, 166, 0.28) 15%,
+    rgba(64, 180, 166, 0.31) 35%,
+    rgba(64, 180, 166, 0.32) 50%,
+    rgba(64, 180, 166, 0.31) 65%,
+    rgba(64, 180, 166, 0.28) 85%,
+    rgba(64, 180, 166, 0.14) 95%,
     rgba(64, 180, 166, 0) 100%
   );
   border-radius: 16px 16px 0 0;
@@ -675,7 +736,7 @@ const bgPanStyle = computed(() => {
 
 .speaker-name {
   color: #ffffff;
-  font-size: 1.5rem;
+  font-size: 1.8rem;
   line-height: 0.8;
   text-shadow: 
   -1px -1px 0 #000,  
@@ -699,7 +760,7 @@ const bgPanStyle = computed(() => {
 
 .text-content {
   color: #ffffff;
-  font-size: 1.5rem;
+  font-size: 1.8rem;
   line-height: 0.8;
   text-shadow: 
   -1px -1px 0 #000,  

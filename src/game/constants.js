@@ -19,9 +19,28 @@ export const GREAT_WINDOW = 400
 export const GOOD_WINDOW = 600
 export const MISS_GRACE = 350
 
-// —— 韧性(球拍)系统 ——
+// —— Break 韧性（球拍）系统 ——
 export const BREAK_MAX = 100
-export const BREAK_MODE_ROUNDS = 10
+export const BREAK_MODE_ROUNDS = 15
+
+// —— Break & Smash Chance ——
+export const HIT_BALL_COST_BREAK = 2     // 击球时消耗的Break值基础倍率（当击球相对为excellent时消耗减半）
+export const BREAK_SERVE_DELAY = 3000    // break 特写延时
+export const SMASH_CHANCE_DELAY = 3000   // smash chance 特写延时
+export const BREAK_BALL_SPEED = 0.5      // break 时慢速球速
+export const SMASH_BALL_SPEED = 5.0      // smash chance 时快速球速
+export const BALL_HIGH_ARC_HEIGHT = 35   // 高球弧高（break 时使用）
+
+// —— Break 恢复特写延时 ——
+export const BREAK_RECOVER_DELAY = 3500  // break 恢复特写错峰显示间隔
+
+// —— Smash Chance 后对手响应概率 ——
+// 玩家 smash chance 击球回去后，对手随机响应：受伤 / break+玩家追加smash chance / smash counter
+export const OPPONENT_SMASH_RESPONSE = {
+  free:      { injured: 1.0, break: 0.0, counter: 0.0 },
+  challenge: { injured: 0.6, break: 0.3, counter: 0.1 },
+  despair:   { injured: 0.2, break: 0.3, counter: 0.5 }
+}
 
 // —— 领域系统 ——
 export const DOMAIN_MAX_ROUNDS = 15
@@ -36,9 +55,24 @@ export const DESPERATION_ACTIVE_DELAY = 3500 // 残血增强特写延时
 export const HIT_ENERGY_MULTIPLIER = 4      // 击球时能量 = 此值
 export const MISS_ENERGY_RATIO = 2            // 失误时能量 = 受到伤害 × 此值
 
+// —— 伤害结算倍率 ——
+// HP 伤害 = (攻击方攻击力 × currentSpeed - 防御方防御力) × HP_DAMAGE_MULTIPLIER，下限 HP_DAMAGE_MIN
+export const HP_DAMAGE_MULTIPLIER = 0.1
+export const HP_DAMAGE_MIN = 3
+// Break 伤害 = (击球方攻击力 × currentSpeed - 回球方防御力) × breakMultiplier × BREAK_DAMAGE_MULTIPLIER，下限 BREAK_DAMAGE_MIN
+export const BREAK_DAMAGE_MULTIPLIER = 0.1
+export const BREAK_DAMAGE_MIN = 1
+
 // —— Super Hit ——
 export const SUPER_HIT_STAGE = 4
 export const SUPER_HIT_SERVE_DELAY = 2000
+
+// —— 击球种类显示字符串（用于 result-screen 的 finish_shot 参数）——
+export const SHOT_TYPE = {
+  NORMAL: '普通击球',
+  SUPER: '超级击球',
+  COUNTER: '反击击球'
+}
 
 // —— Miss Hit ——
 export const MISS_HIT_SERVE_DELAY = 1500
@@ -78,6 +112,13 @@ export const BALL_BASE_SIZE = 200
 export const BALL_SCALE_FAR = 0.35
 export const BALL_SCALE_NEAR = 1.0
 export const BALL_ARC_RATIO = 0.18
+
+// —— 远端（对手）球点位置约束（百分比坐标）——
+// 收窄宽度避免视觉上"打出届"
+export const OPPONENT_POS_X_MIN = 28
+export const OPPONENT_POS_X_MAX = 72
+export const OPPONENT_POS_Y_MIN = 0
+export const OPPONENT_POS_Y_MAX = 20
 
 // —— 击球点位置组（百分比坐标）——
 // 每组为一个排布方案，击球成功后有概率切换到其他排布

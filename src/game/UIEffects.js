@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
-import { CHARACTER_DIALOG_DATA } from './Character'
-import { playCharacterSound } from './audio'
+import { CHARACTER_NAME, CHARACTER_DIALOG_DATA } from './Character'
+import { playCharacterSound, playSuperHitSound } from './audio'
 import { DESPERATION_ACTIVE_DELAY } from './constants'
 
 // UI 反馈管理器：评价浮字 / 对话框 / Super Hit 特写 / Miss 特效 / 领域特写
@@ -14,6 +14,9 @@ export class UIEffects {
     this.missEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true, damage: 0 })
     this.domainShowingEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
     this.desperationShowingEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
+    this.breakShowingEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true, hideFont: false })
+    this.breakRecoverEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
+    this.smashChanceEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true, isCounter: false })
     this.dialog = reactive({ visible: false, characterId: '', text: '', expression: '', isPlayer: true })
 
     this._centerTitleTimeout = null
@@ -22,6 +25,9 @@ export class UIEffects {
     this._domainEffectTimeout = null
     this._domainDescTimeout = null
     this._desperationEffectTimeout = null
+    this._breakEffectTimeout = null
+    this._breakRecoverEffectTimeout = null
+    this._smashChanceTimeout = null
     this._dialogTimeout = null
   }
 
@@ -61,7 +67,7 @@ export class UIEffects {
     }, time)
   }
 
-  // Super Hit / Counter Hit 专用：中央标题 + 屏幕中央肖像
+  // Super Hit / Counter Hit 特写：中央标题 + 屏幕中央肖像
   // voiceType 决定从哪种对话数据（skill / counter）中取表情图片
   showSuperHitEffect(title, isRedBg, isPlayer, characterId, voiceIdx, voiceType = 'skill') {
     this.showCenterTitle(title, isRedBg)
@@ -77,13 +83,15 @@ export class UIEffects {
       this.showingEffect.expression = 'showing'
     }
 
+    playSuperHitSound()
+
     if (this._showingEffectTimeout) clearTimeout(this._showingEffectTimeout)
     this._showingEffectTimeout = setTimeout(() => {
       this.showingEffect.visible = false
     }, 2000)
   }
 
-  // Miss 时显示受击对话框 + 屏幕中央人物肖像 + 伤害数字
+  // Miss特写：显示受击对话框 + 屏幕中央人物肖像 + 伤害数字
   showMissEffect(characterId, isPlayer, damage, characterGetter) {
     const hurtList = CHARACTER_DIALOG_DATA[characterId]?.hurt
     if (!hurtList || hurtList.length === 0) return
@@ -128,7 +136,7 @@ export class UIEffects {
     return duration
   }
 
-  // 领域展开时显示对话框 + 屏幕中央人物肖像 + 先后显示 title/desc
+  // 领域展开特写：显示对话框 + 屏幕中央人物肖像 + 先后显示 title/desc
   showDomainEffect(characterId, isPlayer) {
     const zoneList = CHARACTER_DIALOG_DATA[characterId]?.zone
     if (!zoneList || zoneList.length === 0) return
@@ -142,6 +150,8 @@ export class UIEffects {
     this.domainShowingEffect.visible = true
 
     this.showCenterTitle(zoneList[idx].title, !isPlayer)
+
+    playSuperHitSound()
 
     if (this._domainEffectTimeout) clearTimeout(this._domainEffectTimeout)
     this._domainEffectTimeout = setTimeout(() => {
@@ -169,9 +179,86 @@ export class UIEffects {
 
     this.showCenterTitle(list[idx].title, !isPlayer, DESPERATION_ACTIVE_DELAY)
 
+    playSuperHitSound()
+
     if (this._desperationEffectTimeout) clearTimeout(this._desperationEffectTimeout)
     this._desperationEffectTimeout = setTimeout(() => {
       this.desperationShowingEffect.visible = false
+    }, 2000)
+  }
+
+  // Break 特写：对话框 + 中央标题 + 屏幕中间肖像 + break_font（stagger 语音/文本）
+  // hideFont=true 时不显示 break 字体图片（用于 smash chance 后触发的 break）
+  showBreakEffect(characterId, isPlayer, hideFont = false) {
+    const list = CHARACTER_DIALOG_DATA[characterId]?.stagger
+    if (!list || list.length === 0) return
+    const voiceIdx = playCharacterSound(characterId, 'stagger')
+    const idx = (voiceIdx >= 0 && voiceIdx < list.length) ? voiceIdx : Math.floor(Math.random() * list.length)
+    this.showDialog(characterId, 'stagger', idx, isPlayer)
+
+    this.breakShowingEffect.characterId = characterId
+    this.breakShowingEffect.expression = list[idx].expression
+    this.breakShowingEffect.isPlayer = isPlayer
+    this.breakShowingEffect.hideFont = hideFont
+    this.breakShowingEffect.visible = true
+
+    this.showCenterTitle(list[idx].title, !isPlayer)
+
+    if (this._breakEffectTimeout) clearTimeout(this._breakEffectTimeout)
+    this._breakEffectTimeout = setTimeout(() => {
+      this.breakShowingEffect.visible = false
+    }, 2000)
+  }
+
+  // Break 恢复特写：对话框 + 中央标题 + 屏幕中间肖像（cleansed 语音/文本）
+  showBreakRecoverEffect(characterId, isPlayer) {
+    const list = CHARACTER_DIALOG_DATA[characterId]?.cleansed
+    if (!list || list.length === 0) return
+    const voiceIdx = playCharacterSound(characterId, 'cleansed')
+    const idx = (voiceIdx >= 0 && voiceIdx < list.length) ? voiceIdx : Math.floor(Math.random() * list.length)
+    this.showDialog(characterId, 'cleansed', idx, isPlayer)
+
+    this.breakRecoverEffect.characterId = characterId
+    this.breakRecoverEffect.expression = list[idx].expression
+    this.breakRecoverEffect.isPlayer = isPlayer
+    this.breakRecoverEffect.visible = true
+
+    if (list[idx].title) {
+      this.showCenterTitle(list[idx].title, !isPlayer)
+    }
+
+    if (this._breakRecoverEffectTimeout) clearTimeout(this._breakRecoverEffectTimeout)
+    this._breakRecoverEffectTimeout = setTimeout(() => {
+      this.breakRecoverEffect.visible = false
+    }, 2000)
+  }
+
+  // Smash Chance / Smash Counter 特写：对话框 + 屏幕中间肖像 + smash_font + (chance_font | counter_font) + sprite 背景
+  // isCounter=true 时使用 counter 语音/文本 + counter_font（替代 chance_font），并显示中央标题
+  showSmashChanceEffect(characterId, isPlayer, isCounter = false) {
+    const type = isCounter ? 'counter' : 'smash'
+    const list = CHARACTER_DIALOG_DATA[characterId]?.[type]
+    if (!list || list.length === 0) return
+    const voiceIdx = playCharacterSound(characterId, type)
+    const idx = (voiceIdx >= 0 && voiceIdx < list.length) ? voiceIdx : Math.floor(Math.random() * list.length)
+    this.showDialog(characterId, type, idx, isPlayer)
+
+    this.smashChanceEffect.characterId = characterId
+    this.smashChanceEffect.expression = list[idx].expression
+    this.smashChanceEffect.isPlayer = isPlayer
+    this.smashChanceEffect.isCounter = isCounter
+    this.smashChanceEffect.visible = true
+
+    // smash counter 显示中央标题（counter dialog 含 title 字段）
+    if (isCounter && list[idx].title) {
+      this.showCenterTitle(list[idx].title, !isPlayer)
+    }
+
+    playSuperHitSound()
+
+    if (this._smashChanceTimeout) clearTimeout(this._smashChanceTimeout)
+    this._smashChanceTimeout = setTimeout(() => {
+      this.smashChanceEffect.visible = false
     }, 2000)
   }
 
@@ -193,6 +280,11 @@ export class UIEffects {
     this.missEffect.visible = false
     this.domainShowingEffect.visible = false
     this.desperationShowingEffect.visible = false
+    this.breakShowingEffect.visible = false
+    this.breakShowingEffect.hideFont = false
+    this.breakRecoverEffect.visible = false
+    this.smashChanceEffect.visible = false
+    this.smashChanceEffect.isCounter = false
     this.dialog.visible = false
     this.clearTimeouts()
   }
@@ -205,6 +297,9 @@ export class UIEffects {
     if (this._domainEffectTimeout) { clearTimeout(this._domainEffectTimeout); this._domainEffectTimeout = null }
     if (this._domainDescTimeout) { clearTimeout(this._domainDescTimeout); this._domainDescTimeout = null }
     if (this._desperationEffectTimeout) { clearTimeout(this._desperationEffectTimeout); this._desperationEffectTimeout = null }
+    if (this._breakEffectTimeout) { clearTimeout(this._breakEffectTimeout); this._breakEffectTimeout = null }
+    if (this._breakRecoverEffectTimeout) { clearTimeout(this._breakRecoverEffectTimeout); this._breakRecoverEffectTimeout = null }
+    if (this._smashChanceTimeout) { clearTimeout(this._smashChanceTimeout); this._smashChanceTimeout = null }
     if (this._dialogTimeout) { clearTimeout(this._dialogTimeout); this._dialogTimeout = null }
   }
 }

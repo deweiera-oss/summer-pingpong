@@ -27,6 +27,7 @@ export class DomainSystem {
     this.opponentDomainRounds = ref(0)
 
     this._onShowEffect = null
+    this.lastActivation = { player: false, opponent: false } // 记录本回合刚激活的一方（供 breakSystem 查询）
   }
 
   setShowEffectCallback(callback) {
@@ -46,12 +47,14 @@ export class DomainSystem {
   // 失误后检查是否有一方能量满需要展开领域，返回是否即将激活
   // needDesperation: 是否触发了残血增强效果，如果激活了则延时播放UI特效
   checkActivation(needDesperation = false) {
+    this.lastActivation = { player: false, opponent: false }
     let willActivateCount = 0
     const delay = needDesperation? DESPERATION_ACTIVE_DELAY + MISS_HIT_SERVE_DELAY: MISS_HIT_SERVE_DELAY
 
     // 玩家：能量满且未展开 → 激活
     if (!this.playerDomainActive.value && this.player.isEnergyFull()) {
       setTimeout(() => this.activatePlayerDomain(), delay)
+      this.lastActivation.player = true
       willActivateCount++
     }
 
@@ -60,6 +63,7 @@ export class DomainSystem {
       let oppDelay = delay
       if(willActivateCount != 0) oppDelay += DOMAIN_ACTIVE_DELAY // 如果玩家展开了领域那么对手需要延时错峰显示UI
       setTimeout(() => this.activateOpponentDomain(), oppDelay)
+      this.lastActivation.opponent = true
       willActivateCount++
     }
 

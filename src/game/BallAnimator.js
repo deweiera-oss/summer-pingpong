@@ -2,6 +2,7 @@ import {
   BALL_SCALE_FAR,
   BALL_SCALE_NEAR,
   BALL_ARC_RATIO,
+  BALL_HIGH_ARC_HEIGHT,
   easeInCubic,
   easeOutCubic
 } from './constants'
@@ -102,6 +103,32 @@ export class BallAnimator {
       scaleTo: BALL_SCALE_NEAR,
       arcHeightOverride: arcHeight,
       onComplete: null
+    })
+  }
+
+  // 玩家击球高球回球：球从玩家(近)飞向对手(远)，高弧度（break 时使用）
+  returnHighToOpponent(fromX, fromY, toX, toY, duration, onComplete) {
+    this.runArc({
+      fromX, fromY, toX, toY,
+      duration,
+      easing: easeOutCubic,
+      scaleFrom: BALL_SCALE_NEAR,
+      scaleTo: BALL_SCALE_FAR,
+      arcHeightOverride: BALL_HIGH_ARC_HEIGHT,
+      onComplete
+    })
+  }
+
+  // 对手击球高球回球：球从对手(远)飞向玩家(近)，高弧度（break 时使用）
+  returnHighFromOpponent(fromX, fromY, toX, toY, duration, onComplete) {
+    this.runArc({
+      fromX, fromY, toX, toY,
+      duration,
+      easing: easeInCubic,
+      scaleFrom: BALL_SCALE_FAR,
+      scaleTo: BALL_SCALE_NEAR,
+      arcHeightOverride: BALL_HIGH_ARC_HEIGHT,
+      onComplete
     })
   }
 }

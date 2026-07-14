@@ -1,5 +1,5 @@
 import { ref, reactive } from 'vue'
-import { Character, createHAIRI, CHARACTER_NAME } from './Character'
+import { Character, createHAIRI, CHARACTER_NAME, CHARACTER_WIN_EMOJI } from './Character'
 
 import {
   BASE_TRAVEL_TIME,
@@ -20,9 +20,6 @@ import {
   PLAYER_SERVE_TOSS_HEIGHT,
   HIT_ENERGY_MULTIPLIER,
   MISS_ENERGY_RATIO,
-  DIFFICULTY_MISS_CHANCE,
-  DIFFICULTY_BREAK_MISS_CHANCE,
-  OPPONENT_GRACE_ROUNDS,
   HIT_FEEDBACK,
   HIT_FONTS,
   HIT_POINTS_NORMAL,
@@ -30,19 +27,33 @@ import {
   HIT_POINT_LAYOUT_CHANGE_CHANCE,
   BALL_SCALE_NEAR,
   DOMAIN_ACTIVE_DELAY,
-  DESPERATION_ACTIVE_DELAY
+  DESPERATION_ACTIVE_DELAY,
+  HIT_BALL_COST_BREAK,
+  BREAK_SERVE_DELAY,
+  SMASH_CHANCE_DELAY,
+  BREAK_BALL_SPEED,
+  SMASH_BALL_SPEED,
+  BREAK_RECOVER_DELAY,
+  SHOT_TYPE,
+  OPPONENT_POS_X_MIN,
+  OPPONENT_POS_X_MAX,
+  OPPONENT_POS_Y_MIN,
+  OPPONENT_POS_Y_MAX,
+  HP_DAMAGE_MULTIPLIER,
+  HP_DAMAGE_MIN,
+  BREAK_DAMAGE_MULTIPLIER,
+  BREAK_DAMAGE_MIN
 } from './constants'
 
 import {
   playHitSound,
-  playSuperHitSound,
   playSuperReadySound,
   playCharacterSound
 } from './audio'
 
 import { BallAnimator } from './BallAnimator'
 import { UIEffects } from './UIEffects'
-import { updateBreakMode } from './breakSystem'
+import { BreakSystem } from './breakSystem'
 import { DomainSystem } from './domainSystem'
 import { DesperationSystem } from './desperationSystem'
 import { OpponentAI } from './opponentAI'
@@ -73,7 +84,11 @@ export function useGameEngine(mode, partnerId) {
   desperation.setShowEffectCallback((characterId, isPlayer) => {
     ui.showDesperationEffect(characterId, isPlayer)
   })
-  const opponentAI = new OpponentAI()
+  const breakSystem = new BreakSystem(player, opponent, domain, desperation)
+  breakSystem.setShowRecoverEffectCallback((characterId, isPlayer) => {
+    ui.showBreakRecoverEffect(characterId, isPlayer)
+  })
+  const opponentAI = new OpponentAI(mode)
 
   // ── 击球点 ──
   const hitPointCount = ref(3)
@@ -95,10 +110,24 @@ export function useGameEngine(mode, partnerId) {
   const gameOver = ref(false)
   const showKo = ref(false)
   const playerWon = ref(false)
+  const lastPlayerShotType = ref(SHOT_TYPE.NORMAL)  // 玩家最后一击种类
+  const lastOpponentShotType = ref(SHOT_TYPE.NORMAL) // 对手最后一击种类
+  let pendingOpponentShotType = null // 下一次 serveBall 使用的击球种类（用于 smash counter 等特殊发球）
+
+  // 对手回球时的起点位置：玩家击球到对手的落点。下次 serveBall 从此位置发球，保持视觉连续。
+  // 对手发球（新回合）则使用随机位置。null 表示下次使用随机位置。
+  let pendingServeFrom = null
 
   // ── 玩家发球（失误后）──
   const playerServeMode = ref(false)
   const playerServeEffect = reactive({ visible: false })
+
+  // ── 玩家 Smash Chance（对手 break 后）──
+  const playerSmashChanceMode = ref(false)
+
+  // ── 对手 Smash Chance 回球状态（玩家正接对手 smash chance 的快球）──
+  // 玩家击球评分决定响应：excellent → 玩家 smash counter；good/great → 玩家静默 break + 对手追加 smash chance
+  const opponentSmashChanceActive = ref(false)
 
   // ── 发球暂停（外部 pause/resume 用）──
   const servePaused = ref(false)
@@ -115,7 +144,7 @@ export function useGameEngine(mode, partnerId) {
   let travelDuration = 0
 
   // ================================================================
-  //  定时器统一管理
+  //  定时器管理
   // ================================================================
 
   function clearAllTimeouts() {
@@ -144,15 +173,15 @@ export function useGameEngine(mode, partnerId) {
   }
 
   function getHitPointX(index) {
-    // 玩家发球模式下，唯一击球点固定在第一个位置组的中心位置
-    if (playerServeMode.value) return HIT_POINTS_NORMAL[0][0].x
+    // 玩家发球/smash chance 模式下，唯一击球点固定在第一个位置组的中心位置
+    if (playerServeMode.value || playerSmashChanceMode.value) return HIT_POINTS_NORMAL[0][0].x
     const positions = getHitPointPositions()
     if (index >= 0 && index < positions.length) return positions[index].x
     return 50
   }
 
   function getHitPointY(index) {
-    if (playerServeMode.value) return HIT_POINTS_NORMAL[0][0].y
+    if (playerServeMode.value || playerSmashChanceMode.value) return HIT_POINTS_NORMAL[0][0].y
     if (index != null) {
       const positions = getHitPointPositions()
       if (index >= 0 && index < positions.length) return positions[index].y
@@ -181,12 +210,20 @@ export function useGameEngine(mode, partnerId) {
     }
   }
 
+  // 对手随机发球位置（收窄宽高度）
   function getRandomSpawnX() {
-    return 12.5 + Math.random() * (87.5 - 12.5)
+    return OPPONENT_POS_X_MIN + Math.random() * (OPPONENT_POS_X_MAX - OPPONENT_POS_X_MIN)
   }
 
   function getRandomSpawnY() {
-    return 8 + Math.random() * 12
+    return OPPONENT_POS_Y_MIN + Math.random() * (OPPONENT_POS_Y_MAX - OPPONENT_POS_Y_MIN)
+  }
+
+  // 获取对手落点位置并记忆，下次 serveBall 从此位置发球（保持视觉连续）
+  function getOpponentLandingPos() {
+    const pos = { x: getRandomSpawnX(), y: getRandomSpawnY() }
+    pendingServeFrom = pos
+    return pos
   }
 
   function getRandomTargetIndex() {
@@ -197,8 +234,29 @@ export function useGameEngine(mode, partnerId) {
   //  球速与飞行时长
   // ================================================================
 
-  function getTravelDuration() {
-    return Math.max(MIN_TRAVEL_TIME, BASE_TRAVEL_TIME - (currentSpeed.value - 1) * SPEED_INCREMENT)
+  // 计算飞行时长。传入 speed 时使用指定速度，否则使用 currentSpeed.value
+  function getTravelDuration(speed) {
+    const s = speed !== undefined ? speed : currentSpeed.value
+    return Math.max(MIN_TRAVEL_TIME, BASE_TRAVEL_TIME - (s - 1) * SPEED_INCREMENT)
+  }
+
+  // ================================================================
+  //  伤害结算
+  //  公式在引擎层计算，方便 Character 单一职责只负责应用最终数值
+  // ================================================================
+
+  // HP 伤害 = (攻击方攻击力 × currentSpeed - 防御方防御力) × HP_DAMAGE_MULTIPLIER，下限 HP_DAMAGE_MIN
+  function calcHpDamage(attacker, defender) {
+    const raw = (attacker.attack * currentSpeed.value * 2.5 - defender.defense) * HP_DAMAGE_MULTIPLIER
+    console.log('HP: ' + raw)
+    return Math.max(HP_DAMAGE_MIN, Math.round(raw))
+  }
+
+  // Break 伤害 = (击球方攻击力 × currentSpeed - 回球方防御力) × breakMultiplier × BREAK_DAMAGE_MULTIPLIER，下限 BREAK_DAMAGE_MIN
+  function calcBreakDamage(attacker, defender, breakMultiplier) {
+    const raw = (attacker.attack * currentSpeed.value - defender.defense) * breakMultiplier * BREAK_DAMAGE_MULTIPLIER
+    console.log('Break: ' + raw)
+    return Math.max(BREAK_DAMAGE_MIN, Math.round(raw))
   }
 
   // ================================================================
@@ -207,9 +265,10 @@ export function useGameEngine(mode, partnerId) {
 
   function returnBallToOpponent() {
     const returnDuration = Math.max(200, travelDuration * 0.6)
+    const landing = getOpponentLandingPos()
     ballAnimator.returnToOpponent(
       ball.x, ball.y,
-      getRandomSpawnX(), getRandomSpawnY(),
+      landing.x, landing.y,
       returnDuration,
       () => {
         ball.visible = false
@@ -219,6 +278,100 @@ export function useGameEngine(mode, partnerId) {
         cb?.()
       }
     )
+  }
+
+  // Break / Smash Chance 专用回球
+  // 玩家 break 后慢速高球回球到对手（无延时）
+  function returnBreakBallToOpponent() {
+    const breakDuration = Math.max(200, getTravelDuration(BREAK_BALL_SPEED) * 1.5)
+
+    const landing = getOpponentLandingPos()
+    ballAnimator.returnHighToOpponent(
+      ball.x, ball.y,
+      landing.x, landing.y,
+      breakDuration,
+      () => {
+        ball.visible = false
+        ball.moving = false
+        const cb = onBallReturnedCallback
+        onBallReturnedCallback = null
+        cb?.()
+      }
+    )
+  }
+
+  // 玩家 smash chance 后快速回球到对手
+  function returnFastBallToOpponent() {
+    const fastDuration = Math.max(200, getTravelDuration(SMASH_BALL_SPEED) * 0.6)
+
+    const landing = getOpponentLandingPos()
+    ballAnimator.returnToOpponent(
+      ball.x, ball.y,
+      landing.x, landing.y,
+      fastDuration,
+      () => {
+        ball.visible = false
+        ball.moving = false
+        const cb = onBallReturnedCallback
+        onBallReturnedCallback = null
+        cb?.()
+      }
+    )
+  }
+
+  // 对手 break 后慢速高球回球到玩家，玩家进入 smash chance 状态
+  function returnHighBallFromOpponent() {
+    playerSmashChanceMode.value = true
+    hitPointCount.value = 1
+
+    // 设置为 BREAK_BALL_SPEED：既用于飞行时长，也用于玩家失误时的伤害结算
+    // 不在此处恢复，由后续流程（玩家击球或失误）统一重置
+    currentSpeed.value = BREAK_BALL_SPEED
+    const breakDuration = getTravelDuration()
+
+    const targetIndex = 0 // smash chance 模式：唯一击球点
+    ball.targetHitIndex = targetIndex
+
+    roundResolved.value = false
+    roundInProgress.value = true
+    roundStartTime = Date.now() + 700 // 这里老是差700ms不知道为啥，硬编码补齐
+
+    ballAnimator.returnHighFromOpponent(
+      getRandomSpawnX(), getRandomSpawnY(),
+      getHitPointX(targetIndex), getHitPointY(targetIndex),
+      breakDuration,
+      null
+    )
+
+    if (missTimeoutId) clearTimeout(missTimeoutId)
+    missTimeoutId = setTimeout(() => processMiss(), breakDuration + MISS_GRACE)
+  }
+
+  // 玩家 break 后对手 smash chance 完成后快速发球到玩家
+  // （或对手追加 smash chance 时复用此函数：玩家进入 opponentSmashChanceActive 状态）
+  function serveFastBallToPlayer() {
+    opponentSmashChanceActive.value = true
+    lastOpponentShotType.value = SHOT_TYPE.SUPER // smash chance 发球
+    // 设置为 SMASH_BALL_SPEED：既用于飞行时长，也用于玩家失误时的伤害结算
+    // 不在此处恢复，由后续流程（玩家击球或失误）统一重置
+    currentSpeed.value = SMASH_BALL_SPEED
+    travelDuration = getTravelDuration()
+
+    const targetIndex = getRandomTargetIndex()
+    ball.targetHitIndex = targetIndex
+
+    roundResolved.value = false
+    roundInProgress.value = true
+    roundStartTime = Date.now()
+
+    ballAnimator.serve(
+      getRandomSpawnX(), getRandomSpawnY(),
+      getHitPointX(targetIndex), getHitPointY(targetIndex),
+      travelDuration
+    )
+
+    if (missTimeoutId) clearTimeout(missTimeoutId)
+    missTimeoutId = setTimeout(() => processMiss(), travelDuration + MISS_GRACE)
   }
 
   function triggerReturnBall(isSuper) {
@@ -242,6 +395,8 @@ export function useGameEngine(mode, partnerId) {
     clearAllTimeouts()
     roundResolved.value = false
     roundInProgress.value = true
+    lastOpponentShotType.value = pendingOpponentShotType || SHOT_TYPE.NORMAL
+    pendingOpponentShotType = null
 
     checkDomainLayoutReset() // 领域模式切换时重置位置组
     hitPointCount.value = getHitPointCount()
@@ -263,8 +418,12 @@ export function useGameEngine(mode, partnerId) {
 
     travelDuration = getTravelDuration()
     roundStartTime = Date.now()
+    // 对手回球时从玩家击球落点位置发球；对手发球（新回合）使用随机位置
+    const fromX = pendingServeFrom ? pendingServeFrom.x : getRandomSpawnX()
+    const fromY = pendingServeFrom ? pendingServeFrom.y : getRandomSpawnY()
+    pendingServeFrom = null
     ballAnimator.serve(
-      getRandomSpawnX(), getRandomSpawnY(),
+      fromX, fromY,
       getHitPointX(targetIndex), getHitPointY(targetIndex),
       travelDuration
     )
@@ -342,6 +501,78 @@ export function useGameEngine(mode, partnerId) {
     if (quality === 'miss') return processMiss()
 
     const hitIndex = ball.targetHitIndex
+
+    // 玩家 smash chance 模式：击球后播放 smash chance 特写，延时后对手响应
+    if (playerSmashChanceMode.value) {
+      playerSmashChanceMode.value = false
+      hitPointCount.value = getHitPointCount()
+
+      totalHits.value++
+      lastPlayerShotType.value = SHOT_TYPE.SUPER
+
+      // smash chance 击球：设置为 SMASH_BALL_SPEED，用于后续对手受伤时的伤害结算
+      // 由 handlePlayerSmashResponse 各分支统一重置（injured→NORMAL、counter→SUPER_RALLY_START）
+      currentSpeed.value = SMASH_BALL_SPEED
+
+      ui.showSmashChanceEffect(player.id, true)
+
+      // 延时后对手响应（受伤 / 静默 break + 玩家追加 smash chance / smash counter）
+      returnTimeoutId = setTimeout(() => {
+        returnTimeoutId = null
+        handlePlayerSmashResponse()
+      }, SMASH_CHANCE_DELAY)
+
+      maybeChangeLayout()
+      domain.updateRounds()
+      return
+    }
+
+    // 对手 smash chance 回球状态：玩家击球评分决定响应
+    // excellent → 玩家 smash counter（激活 super rally）
+    // good/great → 玩家静默 break + 对手追加 smash chance
+    if (opponentSmashChanceActive.value) {
+      opponentSmashChanceActive.value = false
+      hitPointCount.value = getHitPointCount()
+      totalHits.value++
+
+      if (quality === 'excellent') {
+        // —— 玩家 smash counter ——
+        ui.showSmashChanceEffect(player.id, true, true) // isCounter=true
+        lastPlayerShotType.value = SHOT_TYPE.SUPER
+        if (!superRallyActive.value) {
+          superRallyActive.value = true
+          currentSpeed.value = SUPER_RALLY_START_SPEED
+        }
+        // 延时后球以 super rally 速度回到对手，对手接球判定
+        returnTimeoutId = setTimeout(() => {
+          returnTimeoutId = null
+          travelDuration = getTravelDuration()
+          returnBallToOpponent()
+          scheduleOpponentReturn('excellent', true) // isSpecial=true：super rally 期间
+        }, SMASH_CHANCE_DELAY)
+      } else {
+        // 玩家 break（隐藏 break 字体）+ 对手追加 smash chance
+        player.damageBreak(player.breakGauge) // 清空 break 韧性
+        breakSystem.checkEnter(player, true, hitPointIconType)
+        ui.showBreakEffect(player.id, true, true) // hideFont=true
+
+        // 慢速高球回球到对手，到达后对手追加 smash chance
+        onBallReturnedCallback = () => {
+          ui.showSmashChanceEffect(opponent.id, false)
+          opponentAI.superAudioPending = true // 跳过下一次 serve 的 common 语音
+          returnTimeoutId = setTimeout(() => {
+            returnTimeoutId = null
+            serveFastBallToPlayer() // 再次进入 opponentSmashChanceActive
+          }, SMASH_CHANCE_DELAY)
+        }
+        returnBreakBallToOpponent()
+      }
+
+      maybeChangeLayout()
+      domain.updateRounds()
+      return
+    }
+
     const isStageSuper = hitPointStages[hitIndex] >= SUPER_HIT_STAGE
     // super rally 期间依旧进行 super hit 判定；判定不是 super 时变为 counter
     const isSuper = isStageSuper
@@ -355,38 +586,66 @@ export function useGameEngine(mode, partnerId) {
       }
     }
 
-    // 播放角色语音与对话框（super → skill，counter → counter，普通 → common）
-    const soundType = isSuper ? 'skill' : (isCounter ? 'counter' : 'common')
-    const voiceIdx = playCharacterSound(player.id, soundType)
-    ui.showDialog(player.id, soundType, voiceIdx, true)
+    totalHits.value++
 
-    // super hit：重置该点阶段、弹出特写、首次触发进入 super rally
-    if (isSuper) {
-      hitPointStages[hitIndex] = 0
-      const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'skill')
-      ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'skill')
-      playSuperHitSound()
-      if (!superRallyActive.value) {
-        superRallyActive.value = true
-        currentSpeed.value = SUPER_RALLY_START_SPEED
+    // 先应用韧性伤害，再判定是否进入 break（break 需替代击球/超级击球动画）
+    applyPlayerBreak(quality)
+    const playerBreakTriggered = breakSystem.checkEnter(player, true, hitPointIconType)
+
+    if (playerBreakTriggered) {
+      // 玩家 break：播放 break 特写（替代击球/超级击球动画），慢速高球回球，无回球延时
+      ui.showBreakEffect(player.id, true)
+
+      // 反馈浮字与音效
+      const { font, sound } = HIT_FEEDBACK[quality]
+      ui.addFeedbackImage(font, getHitPointX(hitIndex), getHitPointY(hitIndex))
+      playHitSound(sound)
+      if (quality !== 'good') {
+        player.addEnergy(HIT_ENERGY_MULTIPLIER)
       }
-    } else if (isCounter) {
-      // counter hit：UI 效果类似 super hit，但使用 counter 语音与文本
-      const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'counter')
-      ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'counter')
-      playSuperHitSound()
+
+      // 球到达对手时：对手 smash chance 特写 → 延时后快速发球到玩家
+      onBallReturnedCallback = () => {
+        ui.showSmashChanceEffect(opponent.id, false)
+        returnTimeoutId = setTimeout(() => {
+          returnTimeoutId = null
+          serveFastBallToPlayer()
+        }, SMASH_CHANCE_DELAY)
+      }
+
+      // 慢速高球回球到对手（无延时）
+      returnBreakBallToOpponent()
+    } else {
+      // 正常击球流程
+      const soundType = isSuper ? 'skill' : (isCounter ? 'counter' : 'common')
+      const voiceIdx = playCharacterSound(player.id, soundType)
+      ui.showDialog(player.id, soundType, voiceIdx, true)
+
+      lastPlayerShotType.value = isSuper ? SHOT_TYPE.SUPER : (isCounter ? SHOT_TYPE.COUNTER : SHOT_TYPE.NORMAL)
+
+      if (isSuper) {
+        hitPointStages[hitIndex] = 0
+        const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'skill')
+        ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'skill')
+        if (!superRallyActive.value) {
+          superRallyActive.value = true
+          currentSpeed.value = SUPER_RALLY_START_SPEED
+        }
+      } else if (isCounter) {
+        const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'counter')
+        ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'counter')
+      }
+
+      applyHitResult(quality, isSuper || isCounter, hitIndex)
     }
 
-    const effQuality = (quality === 'excellent' && player.inBreakMode) ? 'great' : quality
-    totalHits.value++
-    applyHitResult(effQuality, isSuper || isCounter, hitIndex)
-    updateBreakMode(player, true, hitPointIconType)
     maybeChangeLayout() // 击球成功后有概率切换位置组
     domain.updateRounds() // 每次玩家击球算一个领域回合
   }
 
-  // 应用击球评价的统一效果：反馈浮字 / 音效 / 能量 / 韧性 / 回球 / 对手接球
+  // 应用击球评价的统一效果：反馈浮字 / 音效 / 能量 / 回球 / 对手接球
   // isSpecial 表示是否为 super hit 或 counter hit（需延时回球等特写播完）
+  // applyPlayerBreak 已在 processHit 中提前调用（需在 break 判定前应用韧性伤害）
   function applyHitResult(quality, isSpecial, hitIndex) {
     const { font, sound } = HIT_FEEDBACK[quality]
     const hitX = getHitPointX(hitIndex)
@@ -399,9 +658,6 @@ export function useGameEngine(mode, partnerId) {
     if (quality !== 'good') {
       player.addEnergy(HIT_ENERGY_MULTIPLIER)
     }
-
-    // 韧性消耗/恢复
-    applyPlayerBreak(quality)
 
     // 球回向对手（super/counter hit 延时等特写播完）
     triggerReturnBall(isSpecial)
@@ -417,10 +673,11 @@ export function useGameEngine(mode, partnerId) {
       player.healBreak(heal)
       return
     }
+    // 击球方=玩家，回球方=对手；excellent 消耗减半
     if (quality === 'excellent') {
-      player.damageBreak(Math.round(currentSpeed.value * 2.5))
+      player.damageBreak(calcBreakDamage(player, opponent, HIT_BALL_COST_BREAK / 2))
     } else {
-      player.damageBreak(Math.round(currentSpeed.value * 5))
+      player.damageBreak(calcBreakDamage(player, opponent, HIT_BALL_COST_BREAK))
     }
   }
 
@@ -428,29 +685,20 @@ export function useGameEngine(mode, partnerId) {
   // isSpecial 表示玩家本次击球为 super hit 或处于 super rally 期间
   function scheduleOpponentReturn(quality, isSpecial) {
     const isCleanExcellent = quality === 'excellent'
-    const breakMultiplier = isCleanExcellent ? 5 : 2.5
+    const breakMultiplier = isCleanExcellent ? HIT_BALL_COST_BREAK : HIT_BALL_COST_BREAK / 2
 
-    let opponentMisses = false
-    // 玩家 super hit 或 super rally 期间，great 评分也可进行失误判定
-    const canMiss = isCleanExcellent || (isSpecial && quality === 'great')
-    if (canMiss) {
-      const graceRounds = OPPONENT_GRACE_ROUNDS[mode] || 0
-      const inGrace = totalHits.value <= graceRounds
-      if (!inGrace) {
-        const base = opponent.inBreakMode ? DIFFICULTY_BREAK_MISS_CHANCE[mode] : DIFFICULTY_MISS_CHANCE[mode]
-        opponentMisses = Math.random() < base + currentSpeed.value * 0.05
-      }
-    }
+    const opponentMisses = opponentAI.checkMiss(quality, isSpecial, totalHits.value, currentSpeed.value, opponent.inBreakMode)
 
     onBallReturnedCallback = () => {
       let isOpponentSuper = false
       let isOpponentCounter = false
       let needDesperation = false
       let needDomainActivationCount = 0
+      let needBreakRecoverCount = 0
 
       if (opponentMisses) { // 对手失误
         totalHits.value = 0 // 重置这轮累计击球数
-        const oppDamage = opponent.damageHp(Math.round(currentSpeed.value * 4))
+        const oppDamage = opponent.damageHp(calcHpDamage(player, opponent))
         opponent.addEnergy(oppDamage * MISS_ENERGY_RATIO)
         currentSpeed.value = NORMAL_HIT_SPEED
         superRallyActive.value = false // super rally 结束
@@ -462,10 +710,26 @@ export function useGameEngine(mode, partnerId) {
           ui.showMissEffect(opponent.id, false, oppDamage, { player: () => player, opponent: () => opponent })
           needDesperation = desperation.checkActivation('opponent')
           needDomainActivationCount = domain.checkActivation(needDesperation) // 传入 needDesperation 为了确定是否延时进行特效播放避免时间线重合
+          needBreakRecoverCount = breakSystem.checkRecover(needDesperation, needDomainActivationCount, hitPointIconType)
         }
 
       } else {
-        // super rally 期间依旧进行 super hit 判定；判定不是 super 时变为 counter
+        // 击球方=对手，回球方=玩家
+        opponent.damageBreak(calcBreakDamage(opponent, player, breakMultiplier))
+        opponent.addEnergy(HIT_ENERGY_MULTIPLIER)
+        const opponentBreakTriggered = breakSystem.checkEnter(opponent, false, hitPointIconType)
+
+        if (opponentBreakTriggered) {
+          // 对手 break：播放 break 特写（替代击球/超级击球动画），延时后慢速高球回球到玩家
+          ui.showBreakEffect(opponent.id, false)
+          returnTimeoutId = setTimeout(() => {
+            returnTimeoutId = null
+            returnHighBallFromOpponent()
+          }, BREAK_SERVE_DELAY)
+          return // 跳过正常流程与发球调度
+        }
+
+        // 正常流程：super rally 期间依旧进行 super hit 判定；判定不是 super 时变为 counter
         isOpponentSuper = opponentAI.checkSuperHit()
         isOpponentCounter = !isOpponentSuper && superRallyActive.value
         if (isOpponentSuper || isOpponentCounter) {
@@ -474,19 +738,16 @@ export function useGameEngine(mode, partnerId) {
           ui.showDialog(opponent.id, voiceType, voiceIdx, false)
           const title = ui.getSkillTitle(opponent.id, voiceIdx, `${opponent.name}把球接回去了！`, voiceType)
           ui.showSuperHitEffect(title, true, false, opponent.id, voiceIdx, voiceType)
-          playSuperHitSound()
           if (isOpponentSuper) opponentAI.resetSuperCount()
           opponentAI.superAudioPending = true
         }
-        opponent.damageBreak(Math.round(currentSpeed.value * breakMultiplier))
-        opponent.addEnergy(HIT_ENERGY_MULTIPLIER)
-        updateBreakMode(opponent, false, hitPointIconType)
         // super hit 触发球速递增，普通击球保持恒定
         if (superRallyActive.value || isOpponentSuper) {
           currentSpeed.value = Math.min(currentSpeed.value + SUPER_RALLY_SPEED_STEP, MAX_CURRENT_SPEED)
         } else {
           currentSpeed.value = NORMAL_HIT_SPEED
         }
+        lastOpponentShotType.value = isOpponentSuper ? SHOT_TYPE.SUPER : (isOpponentCounter ? SHOT_TYPE.COUNTER : SHOT_TYPE.NORMAL)
         rallyCount.value++
       }
 
@@ -496,8 +757,67 @@ export function useGameEngine(mode, partnerId) {
         if (opponentMisses) delay += MISS_HIT_SERVE_DELAY
         if (needDesperation) delay += DESPERATION_ACTIVE_DELAY
         delay += (DOMAIN_ACTIVE_DELAY * needDomainActivationCount)
+        delay += BREAK_RECOVER_DELAY * needBreakRecoverCount
         scheduleServe(delay)
       }
+    }
+  }
+
+  // 玩家 smash chance 击球回去后对手的响应
+  // injured: 对手受伤（失误）→ 快速回球 → 受伤动画 → 下一回合
+  // break: 对手静默 break → 玩家追加 smash chance（returnHighBallFromOpponent）
+  // counter: 对手 smash counter → super rally 激活 → 球回到玩家
+  function handlePlayerSmashResponse() {
+    const response = opponentAI.checkSmashResponse()
+
+    if (response === 'injured') {
+      // 对手受伤（失误）：快速回球 → 对手受伤动画 → 下一回合
+      onBallReturnedCallback = () => {
+        totalHits.value = 0
+        const oppDamage = opponent.damageHp(calcHpDamage(player, opponent))
+        opponent.addEnergy(oppDamage * MISS_ENERGY_RATIO)
+        currentSpeed.value = NORMAL_HIT_SPEED
+        superRallyActive.value = false
+        rallyCount.value = 0
+        opponentAI.resetSuperCount()
+        checkGameOver(oppDamage)
+        if (!opponent.isDefeated()) {
+          ui.showMissEffect(opponent.id, false, oppDamage, { player: () => player, opponent: () => opponent })
+          const needDesperation = desperation.checkActivation('opponent')
+          const needDomainActivationCount = domain.checkActivation(needDesperation)
+          const needBreakRecoverCount = breakSystem.checkRecover(needDesperation, needDomainActivationCount, hitPointIconType)
+          let delay = MISS_HIT_SERVE_DELAY + 600
+          if (needDesperation) delay += DESPERATION_ACTIVE_DELAY
+          delay += DOMAIN_ACTIVE_DELAY * needDomainActivationCount
+          delay += BREAK_RECOVER_DELAY * needBreakRecoverCount
+          if (!gameOver.value) scheduleServe(delay)
+        }
+      }
+      returnFastBallToOpponent()
+    } else if (response === 'break') {
+      // 对手 break（隐藏 break 字体）→ 玩家追加 smash chance
+      onBallReturnedCallback = () => {
+        opponent.damageBreak(opponent.breakGauge) // 清空 break 韧性
+        breakSystem.checkEnter(opponent, false, hitPointIconType)
+        ui.showBreakEffect(opponent.id, false, true) // hideFont=true
+        
+        // 延时后慢速高球回球到玩家（玩家进入 playerSmashChanceMode）
+        returnTimeoutId = setTimeout(() => {
+          returnTimeoutId = null
+          returnHighBallFromOpponent()
+        }, BREAK_SERVE_DELAY)
+      }
+      returnFastBallToOpponent()
+    } else {
+      // smash counter：对手触发 smash counter → super rally 激活 → 球回到玩家
+      ui.showSmashChanceEffect(opponent.id, false, true) // isCounter=true
+      if (!superRallyActive.value) {
+        superRallyActive.value = true
+        currentSpeed.value = SUPER_RALLY_START_SPEED
+      }
+      opponentAI.superAudioPending = true // 跳过下一次 serve 的 common 语音
+      pendingOpponentShotType = SHOT_TYPE.SUPER // 下一次发球为 smash counter
+      scheduleServe(SMASH_CHANCE_DELAY)
     }
   }
 
@@ -508,11 +828,13 @@ export function useGameEngine(mode, partnerId) {
     clearAllTimeouts()
 
     playerServeEffect.visible = false
+    playerSmashChanceMode.value = false // 重置 smash chance 模式
+    opponentSmashChanceActive.value = false // 重置对手 smash chance 回球状态
 
     const resetIndex = wrongIndex !== null ? wrongIndex : ball.targetHitIndex
     hitPointStages[resetIndex] = 0
 
-    const actualDamage = player.damageHp(Math.round(currentSpeed.value * 4))
+    const actualDamage = player.damageHp(calcHpDamage(opponent, player))
     player.addEnergy(actualDamage * MISS_ENERGY_RATIO)
     currentSpeed.value = NORMAL_HIT_SPEED
     superRallyActive.value = false // super rally 结束
@@ -520,6 +842,7 @@ export function useGameEngine(mode, partnerId) {
 
     let needDesperation = false
     let needDomainActivationCount = 0
+    let needBreakRecoverCount = 0
 
     checkGameOver(actualDamage)
     // HP 归零时跳过 hurt 和 domain/desperation 特效，由 endGame 播放 fail 特写
@@ -527,19 +850,21 @@ export function useGameEngine(mode, partnerId) {
       ui.showMissEffect(player.id, true, actualDamage, { player: () => player, opponent: () => opponent })
       needDesperation = desperation.checkActivation('player')
       needDomainActivationCount = domain.checkActivation(needDesperation) // 传入 needDesperation 为了确定是否延时进行特效播放避免时间线重合
-    }
+      needBreakRecoverCount = breakSystem.checkRecover(needDesperation, needDomainActivationCount, hitPointIconType)
+        }
 
-    const displayX = wrongIndex !== null ? getHitPointX(wrongIndex) : getHitPointX(ball.targetHitIndex)
-    ui.addFeedbackImage(HIT_FONTS.miss, displayX, getHitPointY(wrongIndex))
-    playHitSound('miss')
+        const displayX = wrongIndex !== null ? getHitPointX(wrongIndex) : getHitPointX(ball.targetHitIndex)
+        ui.addFeedbackImage(HIT_FONTS.miss, displayX, getHitPointY(wrongIndex))
+        playHitSound('miss')
 
-    ball.visible = false
-    roundInProgress.value = false
+        ball.visible = false
+        roundInProgress.value = false
 
 
-    let delay = MISS_HIT_SERVE_DELAY + 600
-    if (needDesperation) delay += DESPERATION_ACTIVE_DELAY
-    delay += DOMAIN_ACTIVE_DELAY * needDomainActivationCount
+        let delay = MISS_HIT_SERVE_DELAY + 600
+        if (needDesperation) delay += DESPERATION_ACTIVE_DELAY
+        delay += DOMAIN_ACTIVE_DELAY * needDomainActivationCount
+        delay += BREAK_RECOVER_DELAY * needBreakRecoverCount
 
     // 如果需要开发调试UI将这段注释掉
     if (!gameOver.value) {
@@ -606,7 +931,14 @@ export function useGameEngine(mode, partnerId) {
   }
 
   function getKoRoute() {
-    return playerWon.value ? '/final-screen?success=true' : '/final-screen?success=false'
+    const winnerId = playerWon.value ? player.id : opponent.id
+    const winnerName = winnerId || ''
+    const emoji = CHARACTER_WIN_EMOJI[winnerId] || ''
+    const finishShot = playerWon.value ? lastPlayerShotType.value : lastOpponentShotType.value
+    const remainingHp = playerWon.value ? player.hp : opponent.hp
+    const chapter = playerWon.value ? 'win-' + opponent.id : 'lose-' + opponent.id
+
+    return `/result-screen?winner=${winnerName}&emoji=${emoji}&finish_shot=${finishShot}&remaining_hp=${remainingHp}&chapter=${chapter}`
   }
 
   // ================================================================
@@ -627,9 +959,14 @@ export function useGameEngine(mode, partnerId) {
     gameOver.value = false
     showKo.value = false
     playerWon.value = false
+    lastPlayerShotType.value = SHOT_TYPE.NORMAL
+    lastOpponentShotType.value = SHOT_TYPE.NORMAL
+    pendingOpponentShotType = null
+    pendingServeFrom = null
 
     domain.reset()
     desperation.reset()
+    breakSystem.reset()
 
     hitPointCount.value = 3
     hitPointIconType.value = 'tap'
@@ -651,6 +988,8 @@ export function useGameEngine(mode, partnerId) {
 
     playerServeMode.value = false
     playerServeEffect.visible = false
+    playerSmashChanceMode.value = false
+    opponentSmashChanceActive.value = false
     servePaused.value = false
 
     clearAllTimeouts()
@@ -681,8 +1020,13 @@ export function useGameEngine(mode, partnerId) {
     missEffect: ui.missEffect,
     domainShowingEffect: ui.domainShowingEffect,
     desperationShowingEffect: ui.desperationShowingEffect,
+    breakShowingEffect: ui.breakShowingEffect,
+    breakRecoverEffect: ui.breakRecoverEffect,
+    smashChanceEffect: ui.smashChanceEffect,
     playerServeMode,
     playerServeEffect,
+    playerSmashChanceMode,
+    opponentSmashChanceActive,
     showKo,
     playerWon,
     gameOver,
