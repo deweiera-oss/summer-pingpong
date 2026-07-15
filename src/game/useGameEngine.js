@@ -42,7 +42,9 @@ import {
   HP_DAMAGE_MULTIPLIER,
   HP_DAMAGE_MIN,
   BREAK_DAMAGE_MULTIPLIER,
-  BREAK_DAMAGE_MIN
+  BREAK_DAMAGE_MIN,
+  SKILL_BALL_SPIN_AMPLITUDE,
+  SKILL_BALL_SWING_AMPLITUDE
 } from './constants'
 
 import {
@@ -57,6 +59,7 @@ import { BreakSystem } from './breakSystem'
 import { DomainSystem } from './domainSystem'
 import { DesperationSystem } from './desperationSystem'
 import { OpponentAI } from './opponentAI'
+import { SkillSystem } from './SkillSystem'
 
 // ================================================================
 //  游戏引擎主体（编排层）
@@ -71,11 +74,13 @@ export function useGameEngine(mode, partnerId) {
   // ── 子系统 ──
   const ballAnimator = new BallAnimator(reactive({
     x: 50, y: 10, shadowY: 10, scale: BALL_SCALE_NEAR,
-    visible: false, moving: false, transitionDuration: 0, targetHitIndex: -1
+    visible: false, moving: false, transitionDuration: 0, targetHitIndex: -1,
+    animationMode: 'none', animationDuration: 0
   }))
   const ball = ballAnimator.ball
 
   const ui = new UIEffects()
+  const skillSystem = new SkillSystem()
   const domain = new DomainSystem(player, opponent)
   domain.setShowEffectCallback((characterId, isPlayer) => {
     ui.showDomainEffect(characterId, isPlayer)
@@ -93,6 +98,7 @@ export function useGameEngine(mode, partnerId) {
   // ── 击球点 ──
   const hitPointCount = ref(3)
   const hitPointIconType = ref('tap')
+  const hitPointIconScale = ref(1.0) // 技能触发的击球图标缩放倍率（魂传影念狮坐威炮等）
   const activeHitIndex = ref(-1) // 和ball.targetHitIndex不同，其职责是为UI层提供高亮的击球图标索引（可被白羽篡改）
   const hitPointStages = reactive([0, 0, 0, 0, 0])
   const currentLayoutIndex = ref(0) // 当前使用的位置组索引
@@ -112,7 +118,10 @@ export function useGameEngine(mode, partnerId) {
   const playerWon = ref(false)
   const lastPlayerShotType = ref(SHOT_TYPE.NORMAL)  // 玩家最后一击种类
   const lastOpponentShotType = ref(SHOT_TYPE.NORMAL) // 对手最后一击种类
+  const lastPlayerSkillTitle = ref('')   // 玩家最后一击为 SUPER 时的 skill 原始 title（用于 finishShot 显示）
+  const lastOpponentSkillTitle = ref('') // 对手最后一击为 SUPER 时的 skill 原始 title
   let pendingOpponentShotType = null // 下一次 serveBall 使用的击球种类（用于 smash counter 等特殊发球）
+  let pendingOpponentSkillTitle = null // 下一次 serveBall 使用的 skill title（配合 pendingOpponentShotType）
 
   // 对手回球时的起点位置：玩家击球到对手的落点。下次 serveBall 从此位置发球，保持视觉连续。
   // 对手发球（新回合）则使用随机位置。null 表示下次使用随机位置。
@@ -263,9 +272,18 @@ export function useGameEngine(mode, partnerId) {
   //  回球调度
   // ================================================================
 
+  // 清除技能效果的 UI 部分（excellent_prompt / 图标缩小），在玩家击球完成后调用
+  // activeEffect 不在此处清除：延时回球（super hit）需在 setTimeout 中读取 ballAnimation
+  // activeEffect 由后续流程清除：excellent counter / processMiss / 下一次对手 super hit 覆盖
+  function clearSkillEffectAfterPlayerHit() {
+    ui.hideExcellentPromptEffect()
+    hitPointIconScale.value = 1.0
+  }
+
   function returnBallToOpponent() {
     const returnDuration = Math.max(200, travelDuration * 0.6)
     const landing = getOpponentLandingPos()
+    const animMode = skillSystem.getActiveBallAnimation()
     ballAnimator.returnToOpponent(
       ball.x, ball.y,
       landing.x, landing.y,
@@ -276,7 +294,8 @@ export function useGameEngine(mode, partnerId) {
         const cb = onBallReturnedCallback
         onBallReturnedCallback = null
         cb?.()
-      }
+      },
+      animMode
     )
   }
 
@@ -286,6 +305,7 @@ export function useGameEngine(mode, partnerId) {
     const breakDuration = Math.max(200, getTravelDuration(BREAK_BALL_SPEED) * 1.5)
 
     const landing = getOpponentLandingPos()
+    const animMode = skillSystem.getActiveBallAnimation()
     ballAnimator.returnHighToOpponent(
       ball.x, ball.y,
       landing.x, landing.y,
@@ -296,7 +316,8 @@ export function useGameEngine(mode, partnerId) {
         const cb = onBallReturnedCallback
         onBallReturnedCallback = null
         cb?.()
-      }
+      },
+      animMode
     )
   }
 
@@ -315,7 +336,8 @@ export function useGameEngine(mode, partnerId) {
         const cb = onBallReturnedCallback
         onBallReturnedCallback = null
         cb?.()
-      }
+      },
+      'none' // smash chance 快球无技能动画
     )
   }
 
@@ -352,6 +374,7 @@ export function useGameEngine(mode, partnerId) {
   function serveFastBallToPlayer() {
     opponentSmashChanceActive.value = true
     lastOpponentShotType.value = SHOT_TYPE.SUPER // smash chance 发球
+    lastOpponentSkillTitle.value = '' // smash chance 无 skill title
     // 设置为 SMASH_BALL_SPEED：既用于飞行时长，也用于玩家失误时的伤害结算
     // 不在此处恢复，由后续流程（玩家击球或失误）统一重置
     currentSpeed.value = SMASH_BALL_SPEED
@@ -363,11 +386,13 @@ export function useGameEngine(mode, partnerId) {
     roundResolved.value = false
     roundInProgress.value = true
     roundStartTime = Date.now()
-
+    // skill 触发后对手追加 smash chance 的快球也应用 ballAnimation
+    const serveAnimMode = skillSystem.getActiveBallAnimation()
     ballAnimator.serve(
       getRandomSpawnX(), getRandomSpawnY(),
       getHitPointX(targetIndex), getHitPointY(targetIndex),
-      travelDuration
+      travelDuration,
+      serveAnimMode
     )
 
     if (missTimeoutId) clearTimeout(missTimeoutId)
@@ -396,7 +421,9 @@ export function useGameEngine(mode, partnerId) {
     roundResolved.value = false
     roundInProgress.value = true
     lastOpponentShotType.value = pendingOpponentShotType || SHOT_TYPE.NORMAL
+    lastOpponentSkillTitle.value = pendingOpponentSkillTitle || ''
     pendingOpponentShotType = null
+    pendingOpponentSkillTitle = null
 
     checkDomainLayoutReset() // 领域模式切换时重置位置组
     hitPointCount.value = getHitPointCount()
@@ -422,10 +449,13 @@ export function useGameEngine(mode, partnerId) {
     const fromX = pendingServeFrom ? pendingServeFrom.x : getRandomSpawnX()
     const fromY = pendingServeFrom ? pendingServeFrom.y : getRandomSpawnY()
     pendingServeFrom = null
+    // skill 触发后对手打过来的球也应用 ballAnimation（spin/swing）
+    const serveAnimMode = skillSystem.getActiveBallAnimation()
     ballAnimator.serve(
       fromX, fromY,
       getHitPointX(targetIndex), getHitPointY(targetIndex),
-      travelDuration
+      travelDuration,
+      serveAnimMode
     )
 
     missTimeoutId = setTimeout(() => processMiss(), travelDuration + MISS_GRACE)
@@ -509,7 +539,7 @@ export function useGameEngine(mode, partnerId) {
 
       totalHits.value++
       lastPlayerShotType.value = SHOT_TYPE.SUPER
-
+      lastPlayerSkillTitle.value = '' // smash chance 无 skill title
       // smash chance 击球：设置为 SMASH_BALL_SPEED，用于后续对手受伤时的伤害结算
       // 由 handlePlayerSmashResponse 各分支统一重置（injured→NORMAL、counter→SUPER_RALLY_START）
       currentSpeed.value = SMASH_BALL_SPEED
@@ -534,20 +564,26 @@ export function useGameEngine(mode, partnerId) {
       opponentSmashChanceActive.value = false
       hitPointCount.value = getHitPointCount()
       totalHits.value++
+      // 玩家击球完成：清除 excellent_prompt 和图标缩小（activeEffect 由 smash chance 流程后续清除）
+      ui.hideExcellentPromptEffect()
+      hitPointIconScale.value = 1.0
 
       if (quality === 'excellent') {
         // —— 玩家 smash counter ——
         ui.showSmashChanceEffect(player.id, true, true) // isCounter=true
         lastPlayerShotType.value = SHOT_TYPE.SUPER
+        lastPlayerSkillTitle.value = '' // smash counter 无 skill title
         if (!superRallyActive.value) {
           superRallyActive.value = true
           currentSpeed.value = SUPER_RALLY_START_SPEED
         }
         // 延时后球以 super rally 速度回到对手，对手接球判定
+        // 注意：clearActiveEffect 延迟到 returnBallToOpponent 之后，确保回球动画能读到 ballAnimation
         returnTimeoutId = setTimeout(() => {
           returnTimeoutId = null
           travelDuration = getTravelDuration()
           returnBallToOpponent()
+          skillSystem.clearActiveEffect() // 玩家 counter 成功，技能效果结束
           scheduleOpponentReturn('excellent', true) // isSpecial=true：super rally 期间
         }, SMASH_CHANCE_DELAY)
       } else {
@@ -625,19 +661,23 @@ export function useGameEngine(mode, partnerId) {
 
       if (isSuper) {
         hitPointStages[hitIndex] = 0
-        const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'skill')
+        const title = ui.getSkillTitle(player.id, voiceIdx, '', 'skill')
+        lastPlayerSkillTitle.value = title || ''
         ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'skill')
         if (!superRallyActive.value) {
           superRallyActive.value = true
           currentSpeed.value = SUPER_RALLY_START_SPEED
         }
       } else if (isCounter) {
-        const title = ui.getSkillTitle(player.id, voiceIdx, `${player.name}把球接回去了！`, 'counter')
+        const title = ui.getSkillTitle(player.id, voiceIdx, '', 'counter')
         ui.showSuperHitEffect(title, false, true, player.id, voiceIdx, 'counter')
       }
 
       applyHitResult(quality, isSuper || isCounter, hitIndex)
     }
+
+    // 玩家击球完成：清除技能效果（excellent_prompt / 图标缩小 / activeEffect）
+    clearSkillEffectAfterPlayerHit()
 
     maybeChangeLayout() // 击球成功后有概率切换位置组
     domain.updateRounds() // 每次玩家击球算一个领域回合
@@ -713,6 +753,8 @@ export function useGameEngine(mode, partnerId) {
           needBreakRecoverCount = breakSystem.checkRecover(needDesperation, needDomainActivationCount, hitPointIconType)
         }
 
+        ball.animationMode = 'none' // 对手失误后清除乒乓动画
+
       } else {
         // 击球方=对手，回球方=玩家
         opponent.damageBreak(calcBreakDamage(opponent, player, breakMultiplier))
@@ -736,9 +778,22 @@ export function useGameEngine(mode, partnerId) {
           const voiceType = isOpponentSuper ? 'skill' : 'counter'
           const voiceIdx = playCharacterSound(opponent.id, voiceType)
           ui.showDialog(opponent.id, voiceType, voiceIdx, false)
-          const title = ui.getSkillTitle(opponent.id, voiceIdx, `${opponent.name}把球接回去了！`, voiceType)
+          const title = ui.getSkillTitle(opponent.id, voiceIdx, '', voiceType)
           ui.showSuperHitEffect(title, true, false, opponent.id, voiceIdx, voiceType)
-          if (isOpponentSuper) opponentAI.resetSuperCount()
+          if (isOpponentSuper) {
+            lastOpponentSkillTitle.value = title || ''
+            opponentAI.resetSuperCount()
+            // 技能组系统：对手 super hit 时激活技能效果
+            skillSystem.onOpponentSuperHit(opponent.id, voiceIdx)
+            // 应用效果：显示 excellent_prompt / 激活 smash chance 回球逻辑 / 击球图标缩小
+            if (skillSystem.shouldShowExcellentPrompt()) {
+              ui.showExcellentPromptEffect()
+            }
+            if (skillSystem.shouldTriggerSmashChanceReturn()) {
+              opponentSmashChanceActive.value = true
+            }
+            hitPointIconScale.value = skillSystem.getActiveIconShrinkRatio()
+          }
           opponentAI.superAudioPending = true
         }
         // super hit 触发球速递增，普通击球保持恒定
@@ -749,6 +804,11 @@ export function useGameEngine(mode, partnerId) {
         }
         lastOpponentShotType.value = isOpponentSuper ? SHOT_TYPE.SUPER : (isOpponentCounter ? SHOT_TYPE.COUNTER : SHOT_TYPE.NORMAL)
         rallyCount.value++
+        // 对手未 super hit 时清除技能效果（防止 ballAnimation 持续到后续回球）
+        // 对手 super hit 时 activeEffect 已在上方被重新设置
+        if (!isOpponentSuper) {
+          skillSystem.clearActiveEffect()
+        }
       }
 
       if (!gameOver.value) {
@@ -817,6 +877,7 @@ export function useGameEngine(mode, partnerId) {
       }
       opponentAI.superAudioPending = true // 跳过下一次 serve 的 common 语音
       pendingOpponentShotType = SHOT_TYPE.SUPER // 下一次发球为 smash counter
+      pendingOpponentSkillTitle = '' // smash counter 无 skill title
       scheduleServe(SMASH_CHANCE_DELAY)
     }
   }
@@ -830,6 +891,10 @@ export function useGameEngine(mode, partnerId) {
     playerServeEffect.visible = false
     playerSmashChanceMode.value = false // 重置 smash chance 模式
     opponentSmashChanceActive.value = false // 重置对手 smash chance 回球状态
+    // 失误时清除技能效果
+    ui.hideExcellentPromptEffect()
+    hitPointIconScale.value = 1.0
+    skillSystem.clearActiveEffect()
 
     const resetIndex = wrongIndex !== null ? wrongIndex : ball.targetHitIndex
     hitPointStages[resetIndex] = 0
@@ -934,7 +999,17 @@ export function useGameEngine(mode, partnerId) {
     const winnerId = playerWon.value ? player.id : opponent.id
     const winnerName = winnerId || ''
     const emoji = CHARACTER_WIN_EMOJI[winnerId] || ''
-    const finishShot = playerWon.value ? lastPlayerShotType.value : lastOpponentShotType.value
+    // 最后一击为超级击球时，finishShot 使用 skill 的原始 title；title 为空则用 "超级击球" 默认字符串
+    let finishShot
+    if (playerWon.value) {
+      finishShot = lastPlayerShotType.value === SHOT_TYPE.SUPER
+        ? (lastPlayerSkillTitle.value || '超级击球')
+        : lastPlayerShotType.value
+    } else {
+      finishShot = lastOpponentShotType.value === SHOT_TYPE.SUPER
+        ? (lastOpponentSkillTitle.value || '超级击球')
+        : lastOpponentShotType.value
+    }
     const remainingHp = playerWon.value ? player.hp : opponent.hp
     const chapter = playerWon.value ? 'win-' + opponent.id : 'lose-' + opponent.id
 
@@ -961,7 +1036,10 @@ export function useGameEngine(mode, partnerId) {
     playerWon.value = false
     lastPlayerShotType.value = SHOT_TYPE.NORMAL
     lastOpponentShotType.value = SHOT_TYPE.NORMAL
+    lastPlayerSkillTitle.value = ''
+    lastOpponentSkillTitle.value = ''
     pendingOpponentShotType = null
+    pendingOpponentSkillTitle = null
     pendingServeFrom = null
 
     domain.reset()
@@ -970,11 +1048,13 @@ export function useGameEngine(mode, partnerId) {
 
     hitPointCount.value = 3
     hitPointIconType.value = 'tap'
+    hitPointIconScale.value = 1.0
     activeHitIndex.value = -1
     hitPointStages.splice(0, hitPointStages.length, 0, 0, 0, 0, 0)
     currentLayoutIndex.value = 0
     lastDomainMode = false
     opponentAI.reset()
+    skillSystem.reset()
 
     ui.reset()
 
@@ -985,6 +1065,8 @@ export function useGameEngine(mode, partnerId) {
     ball.shadowY = 10
     ball.scale = BALL_SCALE_NEAR
     ball.targetHitIndex = -1
+    ball.animationMode = 'none'
+    ball.animationDuration = 0
 
     playerServeMode.value = false
     playerServeEffect.visible = false
@@ -1004,6 +1086,7 @@ export function useGameEngine(mode, partnerId) {
     hitPointCount,
     hitPointIconType,
     hitPointStages,
+    hitPointIconScale,
     currentLayoutIndex,
     activeHitIndex,
     rallyCount,
@@ -1023,6 +1106,7 @@ export function useGameEngine(mode, partnerId) {
     breakShowingEffect: ui.breakShowingEffect,
     breakRecoverEffect: ui.breakRecoverEffect,
     smashChanceEffect: ui.smashChanceEffect,
+    excellentPromptEffect: ui.excellentPromptEffect,
     playerServeMode,
     playerServeEffect,
     playerSmashChanceMode,

@@ -32,6 +32,26 @@ const characterImageSrc = computed(() => {
 const isAnimating = ref(true)
 const characterEntered = ref(false)
 const statRevealed = ref([false, false, false])
+const blindsActive = ref(false)
+
+const BLINDS_COLUMNS = 90
+const BLINDS_DURATION = 800
+const BLINDS_PER_STRIP = 300
+
+const blindsBlocks = computed(() => {
+  const totalStagger = Math.max(BLINDS_DURATION - BLINDS_PER_STRIP, 0)
+  const blocks = []
+  for (let c = 0; c < BLINDS_COLUMNS; c++) {
+    const delay = BLINDS_COLUMNS > 1 ? (c / (BLINDS_COLUMNS - 1)) * totalStagger : 0
+    blocks.push({ delay })
+  }
+  return blocks
+})
+
+const blindsGridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${BLINDS_COLUMNS}, 1fr)`,
+  gridTemplateRows: '1fr'
+}))
 
 const STAT_CONFIG = [
   { key: 'winner', fontImg: winnerFont, valueGetter: () => CHARACTER_NAME[winner.value] || 'winner.value', small: false },
@@ -93,13 +113,22 @@ function startAnimations() {
   }, 100)
 }
 
+let blindsTimer = null
+
 function handleScreenClick() {
   if (isAnimating.value) {
     finishAllAnimations()
-  } else {
-    router.push(chapter.value? '/say-screen?chapter=' + chapter.value: '/start-screen')
-    console.log(chapter.value)
+  } else if (!blindsActive.value) {
+    startBlindsTransition()
   }
+}
+
+function startBlindsTransition() {
+  blindsActive.value = true
+  blindsTimer = setTimeout(() => {
+    blindsTimer = null
+    router.push(chapter.value ? '/say-screen?chapter=' + chapter.value : '/start-screen')
+  }, BLINDS_DURATION + BLINDS_PER_STRIP + 100)
 }
 
 onMounted(() => {
@@ -147,7 +176,23 @@ onMounted(() => {
       />
     </div>
 
-    <div v-if="!isAnimating" class="continue-hint">CLICK TO CONTINUE</div>
+    <div v-if="!isAnimating && !blindsActive" class="continue-hint">CLICK TO CONTINUE</div>
+
+    <div
+      v-if="blindsActive"
+      class="blinds-overlay"
+      :style="blindsGridStyle"
+    >
+      <div
+        v-for="(block, i) in blindsBlocks"
+        :key="i"
+        class="blinds-strip"
+        :style="{
+          animationDelay: block.delay + 'ms',
+          animationDuration: BLINDS_PER_STRIP + 'ms'
+        }"
+      ></div>
+    </div>
   </div>
 </template>
 
@@ -325,6 +370,36 @@ onMounted(() => {
   }
   50% {
     opacity: 1;
+  }
+}
+
+.blinds-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10;
+  display: grid;
+  gap: 0;
+  pointer-events: none;
+}
+
+.blinds-strip {
+  background: #000000;
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation-name: blindsStripClose;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+
+@keyframes blindsStripClose {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
   }
 }
 </style>

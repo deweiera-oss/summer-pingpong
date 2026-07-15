@@ -27,6 +27,10 @@ const props = defineProps({
   iconStage: {
     type: Number,
     default: 0
+  },
+  iconScale: {
+    type: Number,
+    default: 1.0
   }
 })
 
@@ -36,6 +40,11 @@ const iconSrc = computed(() => {
   const icons = props.iconType === 'hand' ? handIcons : tapIcons
   return icons[Math.min(props.iconStage, icons.length - 1)]
 })
+
+// 技能触发的击球图标缩放（如魂传影念狮坐威炮使图标变小一半）
+const hitPointStyle = computed(() => ({
+  transform: `translate(-50%, -50%) scale(${props.iconScale})`
+}))
 
 const flipping = ref(false)
 
@@ -50,7 +59,7 @@ function onFlipEnd() {
 </script>
 
 <template>
-  <div class="hit-point" @click.stop="handleClick">
+  <div class="hit-point" :style="hitPointStyle" @click.stop="handleClick">
     <img :src="iconSrc" alt="" class="hit-icon" :class="{ flipping }" @animationend="onFlipEnd" />
     <div v-if="active" class="ball-preview"></div>
   </div>

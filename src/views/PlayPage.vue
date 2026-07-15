@@ -28,6 +28,7 @@ import chanceFontUrl from '@/assets/match_playing/font/chance_font.png'
 import counterFontUrl from '@/assets/match_playing/font/counter_font.png'
 import desperationBgSpriteUrl from '@/assets/match_playing/bg/desperation_bg_sprites.png'
 import smashBgSpriteUrl from '@/assets/match_playing/bg/smash_bg_sprites.png'
+import { SKILL_BALL_SPIN_AMPLITUDE, SKILL_BALL_SWING_AMPLITUDE } from '@/game/constants'
 
 const expressionImages = import.meta.glob('@/assets/character/*/play_dialog/*.png', { eager: true, import: 'default' })
 const avatarLeftImages = import.meta.glob('@/assets/character/*/thumb_left.png', { eager: true, import: 'default' })
@@ -74,6 +75,7 @@ const {
   hitPointCount,
   hitPointIconType,
   hitPointStages,
+  hitPointIconScale,
   activeHitIndex,
   feedbacks,
   playerDomainActive,
@@ -87,6 +89,7 @@ const {
   breakShowingEffect,
   breakRecoverEffect,
   smashChanceEffect,
+  excellentPromptEffect,
   playerServeEffect,
   playerSmashChanceMode,
   showKo,
@@ -172,6 +175,22 @@ const ballStyle = computed(() => {
   }
 })
 
+// 球技能动画 class（spin/swing/none），由引擎通过 ball.animationMode 驱动
+const ballAnimClass = computed(() => {
+  if (!ball.visible || ball.animationMode === 'none') return ''
+  return 'ball-anim-' + ball.animationMode
+})
+
+// 球技能动画 CSS 变量（时长 + 幅度），传给 keyframes 使用
+const ballAnimVars = computed(() => {
+  const amp = ball.animationMode === 'spin' ? SKILL_BALL_SPIN_AMPLITUDE
+    : ball.animationMode === 'swing' ? SKILL_BALL_SWING_AMPLITUDE : 0
+  return {
+    '--ball-amp': amp + 'px',
+    '--ball-anim-duration': (ball.animationDuration || 1000) + 'ms'
+  }
+})
+
 const shadowStyle = computed(() => {
   if (!ball.visible) {
     return { opacity: 0 }
@@ -220,8 +239,7 @@ function handleHitPointClick(index) {
 function hitPointStyle(index) {
   return {
     left: getHitPointX(index) + '%',
-    top: getHitPointY(index) + '%',
-    transform: 'translate(-50%, -50%)'
+    top: getHitPointY(index) + '%'
   }
 }
 </script>
@@ -356,6 +374,7 @@ function hitPointStyle(index) {
         :active="activeHitIndex === index"
         :icon-type="hitPointIconType"
         :icon-stage="hitPointStages[index]"
+        :icon-scale="hitPointIconScale"
         :style="hitPointStyle(index)"
         @click="handleHitPointClick(index)"
       />
@@ -375,8 +394,18 @@ function hitPointStyle(index) {
         :src="ballUrl"
         alt="ball"
         class="ball-sprite"
-        :style="ballStyle"
+        :class="ballAnimClass"
+        :style="[ballStyle, ballAnimVars]"
       />
+
+      <Transition name="prompt-fade">
+        <img
+          v-if="excellentPromptEffect.visible"
+          :src="excellentPromptEffect.src"
+          alt=""
+          class="excellent-prompt-font"
+        />
+      </Transition>
 
       <MissEffect
         :show="missEffect.visible"
@@ -502,7 +531,79 @@ function hitPointStyle(index) {
   position: absolute;
   z-index: 25;
   pointer-events: none;
-  will-change: left, top, width, height, filter, opacity;
+  will-change: left, top, width, height, filter, opacity, transform;
+}
+
+/* —— 技能触发的球 CSS 叠加动画 —— */
+/* 旋转回球：绕基础轨迹做圆周运动，两端偏差 0，中段幅度最大 */
+/* 幅度系数 4*t*(1-t)：t=0/1 时为 0，t=0.5 时为 1（最大） */
+.ball-anim-spin {
+  animation: ball-spin var(--ball-anim-duration, 1000ms) linear forwards;
+}
+
+@keyframes ball-spin {
+  0%   { transform: translate(-50%, -50%) translate(0px, 0px); }
+  12.5% { transform: translate(-50%, -50%) translate(calc(0.3093 * var(--ball-amp)), calc(0.3093 * var(--ball-amp))); }
+  25%  { transform: translate(-50%, -50%) translate(0px, calc(0.5303 * var(--ball-amp))); }
+  37.5% { transform: translate(-50%, -50%) translate(calc(-0.6624 * var(--ball-amp)), calc(0.6624 * var(--ball-amp))); }
+  50%  { transform: translate(-50%, -50%) translate(calc(-0.7071 * var(--ball-amp)), 0px); }
+  62.5% { transform: translate(-50%, -50%) translate(calc(-0.6624 * var(--ball-amp)), calc(-0.6624 * var(--ball-amp))); }
+  75%  { transform: translate(-50%, -50%) translate(0px, calc(-0.5303 * var(--ball-amp))); }
+  87.5% { transform: translate(-50%, -50%) translate(calc(0.3093 * var(--ball-amp)), calc(-0.3093 * var(--ball-amp))); }
+  100% { transform: translate(-50%, -50%) translate(0px, 0px); }
+}
+
+/* 左右摆动：x 方向左右摇摆，两端偏差 0，中段幅度最大 */
+/* 幅度系数 4*t*(1-t)，方向 sin(2π*2*t)（一个飞行周期摆动 2 次） */
+.ball-anim-swing {
+  animation: ball-swing var(--ball-anim-duration, 1000ms) linear forwards;
+}
+
+@keyframes ball-swing {
+  0%   { transform: translate(-50%, -50%) translate(0px, 0px); }
+  12.5% { transform: translate(-50%, -50%) translate(calc(0.4375 * var(--ball-amp)), 0px); }
+  25%  { transform: translate(-50%, -50%) translate(0px, 0px); }
+  37.5% { transform: translate(-50%, -50%) translate(calc(-0.9375 * var(--ball-amp)), 0px); }
+  50%  { transform: translate(-50%, -50%) translate(0px, 0px); }
+  62.5% { transform: translate(-50%, -50%) translate(calc(0.9375 * var(--ball-amp)), 0px); }
+  75%  { transform: translate(-50%, -50%) translate(0px, 0px); }
+  87.5% { transform: translate(-50%, -50%) translate(calc(-0.4375 * var(--ball-amp)), 0px); }
+  100% { transform: translate(-50%, -50%) translate(0px, 0px); }
+}
+
+/* —— excellent_prompt 中央提示图片 —— */
+.excellent-prompt-font {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 6rem;
+  z-index: 35;
+  pointer-events: none;
+}
+
+/* 出现：4倍缩放 → 原大小 */
+.prompt-fade-enter-active {
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+}
+
+.prompt-fade-enter-from {
+  transform: translate(-50%, -50%) scale(4);
+  opacity: 0;
+}
+
+.prompt-fade-enter-to {
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+}
+
+/* 消失：透明度逐渐降低至0 */
+.prompt-fade-leave-active {
+  transition: opacity 0.4s ease;
+}
+
+.prompt-fade-leave-to {
+  opacity: 0;
 }
 
 .ball-shadow {

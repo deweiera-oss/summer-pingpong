@@ -8,6 +8,13 @@
 </template>
 
 <style>
+/* 避免图片拖动 */
+img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
 * {
   margin: 0;
   padding: 0;

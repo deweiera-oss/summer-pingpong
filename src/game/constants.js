@@ -44,7 +44,7 @@ export const OPPONENT_SMASH_RESPONSE = {
 
 // —— 领域系统 ——
 export const DOMAIN_MAX_ROUNDS = 15
-export const DOMAIN_FIXED_HEAL = 8
+export const DOMAIN_FIXED_HEAL = 1
 export const DOMAIN_ACTIVE_DELAY = 3500
 
 // —— 残血增强系统 ——
@@ -62,6 +62,14 @@ export const HP_DAMAGE_MIN = 3
 // Break 伤害 = (击球方攻击力 × currentSpeed - 回球方防御力) × breakMultiplier × BREAK_DAMAGE_MULTIPLIER，下限 BREAK_DAMAGE_MIN
 export const BREAK_DAMAGE_MULTIPLIER = 0.1
 export const BREAK_DAMAGE_MIN = 1
+
+// —— 技能组系统（SkillSystem）——
+// 技能使玩家击球图标缩小的倍率（魂传影念狮坐威炮等）
+export const SKILL_ICON_SHRINK_RATIO = 0.5
+// 球旋转回球动画幅度（px，偏离基础轨迹的最大距离）
+export const SKILL_BALL_SPIN_AMPLITUDE = 24
+// 球左右摆动动画幅度（px）
+export const SKILL_BALL_SWING_AMPLITUDE = 32
 
 // —— Super Hit ——
 export const SUPER_HIT_STAGE = 4

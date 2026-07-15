@@ -38,6 +38,10 @@ const isFirstBackground = ref(true)
 const bgPanType = ref('')
 const bgPanDuration = ref(1)
 const blackOverlayOpacity = ref(0)
+const introType = ref('')
+const introDuration = ref(1000)
+const blindsColumns = ref(12)
+const blindsRows = ref(8)
 
 let currentVoice = null
 let typewriterTimer = null
@@ -66,10 +70,15 @@ let whiteFlashState = null
 let whiteFlashRAF = null
 let whiteFlashStartTime = null
 let blackFadeRAF = null
+let introTimer = null
 
 onMounted(async () => {
   chapterName.value = route.query.chapter || 'chapter1'
-  await loadStory()
+  const isPass = route.query.pass === 'true'
+  if (isPass) {
+    isSkipActive.value = true
+  }
+  await loadStory(isPass)
   if (dialogues.value.length > 0) {
     startDialogue(0)
   }
@@ -79,6 +88,7 @@ onUnmounted(() => {
   clearTimers()
   stopWhiteFlash()
   stopBlackFade()
+  stopIntro()
   if (voiceEndTimer) {
     clearTimeout(voiceEndTimer)
     voiceEndTimer = null
@@ -89,7 +99,7 @@ onUnmounted(() => {
   }
 })
 
-const loadStory = async () => {
+const loadStory = async (skipIntro) => {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}json/story/${chapterName.value}.json`)
     storyData.value = await response.json()
@@ -99,14 +109,18 @@ const loadStory = async () => {
       background.value = bgModules[bgKey] || defaultBg
     }
     isFirstBackground.value = true
-    isTransitioning.value = true
-    startWhiteFlash(true)
+    if (skipIntro) {
+      whiteOverlayOpacity.value = 0
+      isTransitioning.value = false
+    } else {
+      startIntroTransition()
+    }
   } catch (error) {
     console.error('Failed to load story:', error)
   }
 }
 
-const startWhiteFlash = (isFirst) => {
+const startWhiteFlash = (isFirst, customDuration) => {
   stopWhiteFlash()
   whiteFlashState = isFirst ? 'fade-out' : 'fade-in'
   whiteFlashStartTime = null
@@ -117,7 +131,7 @@ const startWhiteFlash = (isFirst) => {
     whiteOverlayOpacity.value = 0
   }
 
-  const duration = isFirst ? 1000 : 2000
+  const duration = customDuration || (isFirst ? 1000 : 2000)
 
   const tick = (timestamp) => {
     if (!whiteFlashStartTime) whiteFlashStartTime = timestamp
@@ -165,6 +179,44 @@ const stopBlackFade = () => {
     cancelAnimationFrame(blackFadeRAF)
     blackFadeRAF = null
   }
+}
+
+const stopIntro = () => {
+  if (introTimer) {
+    clearTimeout(introTimer)
+    introTimer = null
+  }
+}
+
+const startIntroTransition = () => {
+  const intro = storyData.value?.intro
+  const type = intro?.type || 'fade-white'
+  const duration = intro?.duration || 1000
+  introType.value = type
+  introDuration.value = duration
+  isTransitioning.value = true
+
+  if (type === 'blinds-black') {
+    whiteOverlayOpacity.value = 0
+    blindsColumns.value = intro?.columns || 12
+    blindsRows.value = intro?.rows || 8
+    startBlindsTransition(duration)
+  } else if (type === 'vertical-blinds-black') {
+    whiteOverlayOpacity.value = 0
+    blindsColumns.value = intro?.columns || 90
+    blindsRows.value = 1
+    startBlindsTransition(duration)
+  } else {
+    startWhiteFlash(true, duration)
+  }
+}
+
+const startBlindsTransition = (duration) => {
+  stopIntro()
+  introTimer = setTimeout(() => {
+    isTransitioning.value = false
+    introTimer = null
+  }, duration + 100)
 }
 
 const executeEndingAction = (ending) => {
@@ -461,6 +513,28 @@ const bgPanStyle = computed(() => {
   const duration = bgPanDuration.value
   return { animation: `${bgPanType.value} ${duration}s ease-in-out forwards` }
 })
+
+const blindsPerBlock = computed(() => Math.max(Math.floor(introDuration.value * 0.4), 200))
+
+const blindsBlocks = computed(() => {
+  if (introType.value !== 'blinds-black' && introType.value !== 'vertical-blinds-black') return []
+  const cols = blindsColumns.value
+  const rows = blindsRows.value
+  const totalStagger = Math.max(introDuration.value - blindsPerBlock.value, 0)
+  const blocks = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const delay = cols > 1 ? (c / (cols - 1)) * totalStagger : 0
+      blocks.push({ delay })
+    }
+  }
+  return blocks
+})
+
+const blindsGridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${blindsColumns.value}, 1fr)`,
+  gridTemplateRows: `repeat(${blindsRows.value}, 1fr)`
+}))
 </script>
 
 <template>
@@ -472,6 +546,22 @@ const bgPanStyle = computed(() => {
     <div class="white-overlay" :style="{ opacity: whiteOverlayOpacity }"></div>
 
     <div class="black-overlay" :style="{ opacity: blackOverlayOpacity }"></div>
+
+    <div
+      v-if="(introType === 'blinds-black' || introType === 'vertical-blinds-black') && isTransitioning"
+      class="blinds-overlay"
+      :style="blindsGridStyle"
+    >
+      <div
+        v-for="(block, i) in blindsBlocks"
+        :key="i"
+        :class="introType === 'vertical-blinds-black' ? 'blinds-strip' : 'blinds-block'"
+        :style="{
+          animationDelay: block.delay + 'ms',
+          animationDuration: blindsPerBlock + 'ms'
+        }"
+      ></div>
+    </div>
 
     <div class="character-layer" :class="{ 'hidden-during-transition': isTransitioning }">
       <transition name="character-fade">
@@ -565,6 +655,52 @@ const bgPanStyle = computed(() => {
   background: #000000;
   z-index: 6;
   pointer-events: none;
+}
+
+.blinds-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 7;
+  display: grid;
+  gap: 0;
+  pointer-events: none;
+}
+
+.blinds-block {
+  background: #000000;
+  transform-origin: top center;
+  animation-name: blindsVanish;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+
+.blinds-strip {
+  background: #000000;
+  transform-origin: right center;
+  animation-name: blindsStripVanish;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+
+@keyframes blindsVanish {
+  0% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes blindsStripVanish {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
 }
 
 .hidden-during-transition {
@@ -761,7 +897,7 @@ const bgPanStyle = computed(() => {
 .text-content {
   color: #ffffff;
   font-size: 1.8rem;
-  line-height: 0.8;
+  line-height: 1.1;
   text-shadow: 
   -1px -1px 0 #000,  
   1px -1px 0 #000,

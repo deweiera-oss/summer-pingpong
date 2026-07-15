@@ -9,7 +9,7 @@ const props = defineProps({
   },
   text: {
     type: String,
-    default: 'super Hit！'
+    default: 'super Hit'
   },
   isRedBg: {
     type: Boolean,

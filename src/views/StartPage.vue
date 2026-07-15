@@ -21,9 +21,9 @@ const showExitWhite = ref(false)
 const exitWhiteOpacity = ref(0)
 const showTrueBG = ref(false)
 
-const hoverSound = new Audio('/audio/sys_hit/hover.ogg')
-const startSound = new Audio('/audio/sys_hit/start.ogg')
-const decideSound = new Audio('/audio/sys_hit/decide.ogg')
+const hoverSound = new Audio(import.meta.env.BASE_URL + 'audio/sys_hit/hover.ogg')
+const startSound = new Audio(import.meta.env.BASE_URL + 'audio/sys_hit/start.ogg')
+const decideSound = new Audio(import.meta.env.BASE_URL + 'audio/sys_hit/decide.ogg')
 
 const menuItems = [
   { label: 'START', action: 'start' },

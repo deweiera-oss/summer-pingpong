@@ -12,37 +12,54 @@ const emit = defineEmits(['auto-toggle', 'skip-toggle', 'title', 'quit'])
 const isAutoActive = ref(false)
 const isSkipActive = ref(false)
 
+const hoverSound = new Audio(import.meta.env.BASE_URL + 'audio/sys_hit/hover.ogg')
+const decideSound = new Audio(import.meta.env.BASE_URL + 'audio/sys_hit/decide.ogg')
+
+const playHoverSound = () => {
+  hoverSound.currentTime = 0
+  hoverSound.play().catch(() => {})
+}
+
+const playDecideSound = () => {
+  decideSound.currentTime = 0
+  decideSound.play().catch(() => {})
+}
+
 const handleAuto = () => {
   isAutoActive.value = !isAutoActive.value
   emit('auto-toggle', isAutoActive.value)
+  playDecideSound()
 }
 
 const handleSkip = () => {
   isSkipActive.value = !isSkipActive.value
   emit('skip-toggle', isSkipActive.value)
+  playDecideSound()
 }
 
 const handleTitle = () => {
   emit('title')
+  playDecideSound()
 }
 
 const handleQuit = () => {
   emit('quit')
+  playDecideSound()
 }
 </script>
 
 <template>
   <div class="footer-control">
-    <button class="footer-btn" @click="handleAuto" :class="{ active: isAutoActive }">
+    <button class="footer-btn" @click="handleAuto" @mouseenter="playHoverSound" :class="{ active: isAutoActive }">
       <img :src="isAutoActive ? autoActiveIcon : autoIcon" alt="AUTO" />
     </button>
-    <button class="footer-btn" @click="handleSkip" :class="{ active: isSkipActive }">
+    <button class="footer-btn" @click="handleSkip" @mouseenter="playHoverSound" :class="{ active: isSkipActive }">
       <img :src="isSkipActive ? skipActiveIcon : skipIcon" alt="SKIP" />
     </button>
-    <button class="footer-btn" @click="handleTitle">
+    <button class="footer-btn" @click="handleTitle" @mouseenter="playHoverSound">
       <img :src="titleIcon" alt="TITLE" />
     </button>
-    <button class="footer-btn" @click="handleQuit">
+    <button class="footer-btn" @click="handleQuit" @mouseenter="playHoverSound">
       <img :src="quitIcon" alt="QUIT" />
     </button>
   </div>

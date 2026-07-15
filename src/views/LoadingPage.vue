@@ -1,43 +1,58 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import publicFiles from 'virtual:public-manifest'
 
 const router = useRouter()
 const showModal = ref(true)
 const showLoading = ref(false)
 const loadingProgress = ref(0)
 
+// 构建时收集 src/assets 下所有资源 URL（@ 表示 src）
+const assetModules = import.meta.glob('@/assets/**/*.*', {
+  eager: true,
+  query: '?url',
+  import: 'default'
+})
+const assetUrls = Object.values(assetModules)
+
+// public 下所有资源 URL，拼接 vite 打包路径 BASE_URL
+const publicUrls = publicFiles.map((f) => `${import.meta.env.BASE_URL}${f}`)
+
+// 图片用 Image 预解码，其余资源用 fetch 缓存
+const isImage = (u) => /\.(png|jpe?g|gif|svg|webp|bmp)$/i.test(u)
+const imageUrls = [...assetUrls.filter(isImage), ...publicUrls.filter(isImage)]
+const otherUrls = publicUrls.filter((u) => !isImage(u))
+
+const preloadImage = (src) =>
+  new Promise((resolve) => {
+    const img = new Image()
+    img.onload = resolve
+    img.onerror = resolve
+    img.src = src
+  })
+
+const preloadFetch = (src) => fetch(src).then(() => {}, () => {})
+
 const startLoading = async () => {
   showModal.value = false
   showLoading.value = true
 
-  const assets = [
-    new URL('@/assets/start/bg.png', import.meta.url).href,
-    new URL('@/assets/start/title.png', import.meta.url).href,
-    new URL('@/assets/sys/icon/key.png', import.meta.url).href
+  const total = imageUrls.length + otherUrls.length
+  let loaded = 0
+
+  const track = (promise) =>
+    promise.then(() => {
+      loaded++
+      loadingProgress.value = Math.round((loaded / total) * 100)
+    })
+
+  const tasks = [
+    ...imageUrls.map((u) => track(preloadImage(u))),
+    ...otherUrls.map((u) => track(preloadFetch(u)))
   ]
 
-  let loadedCount = 0
-  const totalAssets = assets.length
-
-  const loadPromises = assets.map((src) => {
-    return new Promise((resolve) => {
-      const img = new Image()
-      img.onload = () => {
-        loadedCount++
-        loadingProgress.value = Math.round((loadedCount / totalAssets) * 100)
-        resolve()
-      }
-      img.onerror = () => {
-        loadedCount++
-        loadingProgress.value = Math.round((loadedCount / totalAssets) * 100)
-        resolve()
-      }
-      img.src = src
-    })
-  })
-
-  await Promise.all(loadPromises)
+  await Promise.all(tasks)
 
   setTimeout(() => {
     router.push('/start-screen')
@@ -50,9 +65,8 @@ const startLoading = async () => {
     <div class="modal-content" @click.stop>
       <div class="modal-body">
         <p>本项目为vue+javaScript前端学习作品</p>
-        <p>灵感来自key社《summer pocket rb》中的乒乓球小游戏</p>
-        <p>美术资源为游戏内截图加录音去噪处理</p>
-        <p>如有侵犯请联系我删除</p>
+        <p>灵感和素材来自key社《Summer Pockets REFLECTION BLUE》</p>
+        <p>如有侵犯请联系我(gongjimu4849621@163.com)删除</p>
       </div>
       <button class="modal-btn" @click="startLoading">确 认</button>
     </div>

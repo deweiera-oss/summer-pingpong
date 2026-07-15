@@ -24,8 +24,9 @@ export class BallAnimator {
   }
 
   // 通用抛物线弧形飞行动画
-  // { fromX, fromY, toX, toY, duration, easing, scaleFrom, scaleTo, onComplete, arcHeightOverride }
-  runArc({ fromX, fromY, toX, toY, duration, easing, scaleFrom, scaleTo, onComplete, arcHeightOverride }) {
+  // { fromX, fromY, toX, toY, duration, easing, scaleFrom, scaleTo, onComplete, arcHeightOverride, animationMode }
+  // animationMode: 'none' | 'spin' | 'swing'，仅回球时使用，驱动 CSS 叠加动画
+  runArc({ fromX, fromY, toX, toY, duration, easing, scaleFrom, scaleTo, onComplete, arcHeightOverride, animationMode = 'none' }) {
     this.cancel()
 
     const ball = this.ball
@@ -36,6 +37,9 @@ export class BallAnimator {
     ball.scale = scaleFrom
     ball.visible = true
     ball.moving = true
+    // 设置 CSS 叠加动画模式与时长（由 PlayPage 读取并应用 keyframes）
+    ball.animationMode = animationMode
+    ball.animationDuration = duration
 
     const startTime = performance.now()
     const arcHeight = arcHeightOverride !== undefined ? arcHeightOverride : Math.abs(toY - fromY) * BALL_ARC_RATIO
@@ -59,6 +63,7 @@ export class BallAnimator {
         ball.y = toY
         ball.shadowY = toY
         ball.scale = scaleTo
+        ball.animationMode = 'none' // 动画结束清除
         onComplete?.()
       }
     }
@@ -66,7 +71,8 @@ export class BallAnimator {
   }
 
   // 发球：球从对手(远)飞向玩家(近)，远→近加速，并播放 ping/pong 击球音
-  serve(fromX, fromY, toX, toY, duration) {
+  // animationMode: 技能触发的 CSS 叠加动画（'spin'/'swing'/'none'）
+  serve(fromX, fromY, toX, toY, duration, animationMode = 'none') {
     playPingSound()
     setTimeout(() => playPongSound(), duration / 2)
 
@@ -76,19 +82,22 @@ export class BallAnimator {
       easing: easeInCubic,
       scaleFrom: BALL_SCALE_FAR,
       scaleTo: BALL_SCALE_NEAR,
-      onComplete: null
+      onComplete: null,
+      animationMode
     })
   }
 
   // 回球：球从玩家(近)飞向对手(远)，近→远减速，到达后触发回调
-  returnToOpponent(fromX, fromY, toX, toY, duration, onComplete) {
+  // animationMode: 技能触发的 CSS 叠加动画（'spin'/'swing'/'none'）
+  returnToOpponent(fromX, fromY, toX, toY, duration, onComplete, animationMode = 'none') {
     this.runArc({
       fromX, fromY, toX, toY,
       duration,
       easing: easeOutCubic,
       scaleFrom: BALL_SCALE_NEAR,
       scaleTo: BALL_SCALE_FAR,
-      onComplete
+      onComplete,
+      animationMode
     })
   }
 
@@ -107,7 +116,8 @@ export class BallAnimator {
   }
 
   // 玩家击球高球回球：球从玩家(近)飞向对手(远)，高弧度（break 时使用）
-  returnHighToOpponent(fromX, fromY, toX, toY, duration, onComplete) {
+  // animationMode: 技能触发的 CSS 叠加动画（'spin'/'swing'/'none'）
+  returnHighToOpponent(fromX, fromY, toX, toY, duration, onComplete, animationMode = 'none') {
     this.runArc({
       fromX, fromY, toX, toY,
       duration,
@@ -115,7 +125,8 @@ export class BallAnimator {
       scaleFrom: BALL_SCALE_NEAR,
       scaleTo: BALL_SCALE_FAR,
       arcHeightOverride: BALL_HIGH_ARC_HEIGHT,
-      onComplete
+      onComplete,
+      animationMode
     })
   }
 

@@ -90,9 +90,9 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '还差得远呢！', expression: 'smile' },
     ],
     skill: [
-      { text: '堕天流·幻想邻人', expression: 'shout', title: "羽依里的堕天流·幻想邻人" },
-      { text: '堕天流·暗黑书架', expression: 'shout', title: "羽依里的堕天流·暗黑书架" },
-      { text: '堕天流·封印绷带', expression: 'shout', title: "羽依里的堕天流·封印绷带" },
+      { text: '堕天流·幻想邻人', expression: 'shout', title: "堕天流·幻想邻人" },
+      { text: '堕天流·暗黑书架', expression: 'shout', title: "堕天流·暗黑书架" },
+      { text: '堕天流·封印绷带', expression: 'shout', title: "堕天流·封印绷带" },
     ],
     stagger: [
       { text: '糟了！', expression: 'hurt', title: "羽依里把球打到了高处" },
@@ -106,10 +106,10 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '就是这个！', expression: 'shout' },
     ],
     counter: [
-      { text: '回敬你！', expression: 'shout', title: "羽依里应战了！" },
-      { text: '有点威力啊！', expression: 'smile', title: "羽依里应战了！" },
-      { text: '得手了！', expression: 'smile', title: "羽依里把球打回去了！" },
-      { text: '就是那里！', expression: 'smile', title: "羽依里把球打回去了！" },
+      { text: '回敬你！', expression: 'shout', title: "" },
+      { text: '有点威力啊！', expression: 'smile', title: "" },
+      { text: '得手了！', expression: 'smile', title: "" },
+      { text: '就是那里！', expression: 'smile', title: "" },
     ],
     covered: [
       { text: '得救了...', expression: 'smile' },
@@ -133,7 +133,7 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '小菜一碟', expression: 'smile', title: '羽依里把球拍捡起来了！' },
     ],
     ultimate: [
-      { text: '堕天流·妖精解放', expression: 'shout', title: "羽依里的堕天流·妖精解放" },
+      { text: '堕天流·妖精解放', expression: 'shout', title: "堕天流·妖精解放" },
     ],
     zone: [
       { text: '鹰原————，羽依里————！', expression: 'shout', title: '羽依里展开了领域！', desc: '球拍的耐久正在自动回复！' },
@@ -159,22 +159,23 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '怎么了', expression: 'silence' },
     ],
     skill: [
-      { text: '这就是，我的认真了......', expression: 'showing', title: "天善的奥义·武家诸拨斗" },
-      { text: '不是那种程度的东西吧！', expression: 'show_shout', title: "天善把球打回来了！" },
+      { text: '这就是，我的认真了......', expression: 'showing', title: "奥义·武家诸拨斗" , desc: '在球上施加了锐利的旋转！' },
+      { text: '这就是，我的认真了......', expression: 'showing', title: "奥义·魂传影念狮坐威炮" },
+      { text: '不是那种程度的东西吧！', expression: 'show_shout', title: null },
     ],
     stagger: [
-      { text: '呃！', expression: 'silence', title: "天善把球打到了高处！" },
-      { text: '唔...意料之中...', expression: 'silence', title: "天善把球打到了高处！" },
+      { text: '呃！', expression: 'shout', title: "天善把球打到了高处！" },
+      { text: '唔...意料之中...', expression: 'normal', title: "天善把球打到了高处！" },
       { text: '唔...球拍消失术吗...', expression: 'silence', title: "天善把球打到了高处" },
-      { text: '我的乒乓球之魂还留着呢...', expression: 'silence', title: "天善把球打到了高处" },
+      { text: '我的乒乓球之魂还留着呢...', expression: 'shout', title: "天善把球打到了高处" },
     ],
     smash: [
       { text: '你觉得我会看漏吗？！', expression: 'show_shout' },
       { text: '接下我灵魂的一击吧！', expression: 'showing' },
     ],
     counter: [
-      { text: '汉谟拉比炮·天！', expression: 'showing', title: "天善把球打回来了！" },
-      { text: '不是那种程度的东西吧！', expression: 'show_shout', title: "天善把球打回来了！" },
+      { text: '汉谟拉比炮·天！', expression: 'showing', title: "" },
+      { text: '不是那种程度的东西吧！', expression: 'show_shout', title: "" },
     ],
     covered: [
       { text: '我就知道你能接住', expression: 'smile' },
@@ -205,7 +206,7 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '有本事的话，就来忍受我的这份压力啊！', expression: 'domain', title: '天善展开了领域！', desc: '击球图标变成了五个！' }
     ],
     desperation: [
-      { text: '倾听我灵魂的方向吧！', expression: 'shout', title: "天善在危机中，能力大幅度提升了！" },
+      { text: '倾听我灵魂的方向吧！', expression: 'show_shout', title: "天善在危机中，能力大幅度提升了！" },
     ],
     fail: [
       { text: '哈啊...我玩的很开心...', expression: 'smile' },
@@ -221,8 +222,8 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '看我这招！', expression: 'front_mad' },
     ],
     skill: [
-      { text: '鸣濑之漩涡！', expression: 'slide_hand_x', title: "白羽的鸣濑流·鸣濑之漩涡" },
-      { text: '这样就...嗯！', expression: 'front_mad', title: "白羽把球打回来了！" },
+      { text: '鸣濑之漩涡！', expression: 'slide_hand_x', title: "鸣濑流·鸣濑之漩涡", desc: '在球上施加了锐利的旋转！' },
+      { text: '这样就...嗯！', expression: 'front_mad', title: null },
     ],
     stagger: [
       { text: '啊...', expression: 'front_o', title: "白羽把球打到了高处" },
@@ -235,8 +236,8 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '这样就...嗯！', expression: 'front_mad' },
     ],
     counter: [
-      { text: '这种程度轻松的很！', expression: 'slide_tsun', title: "白羽把球打回来了！" },
-      { text: '我都看穿了！', expression: 'slide_tsun', title: "白羽把球打回来了！" },
+      { text: '这种程度轻松的很！', expression: 'slide_tsun', title: "" },
+      { text: '我都看穿了！', expression: 'slide_tsun', title: "" },
     ],
     covered: [
       { text: '啊...谢谢...', expression: '' },
@@ -255,7 +256,7 @@ export const CHARACTER_DIALOG_DATA = {
       { text: '额啊啊啊啊啊啊啊啊————！', expression: '', title: '白羽被击飞了！' },
     ],
     cleansed: [
-      { text: '我还没有输', expression: '', title: '白羽把球拍捡起来了！' },
+      { text: '我还没有输', expression: 'slide_normal', title: '白羽把球拍捡起来了！' },
     ],
     ultimate: [
       { text: '嗯嗯嗯......超灵弹————！', expression: 'shout', title: "白羽的超灵弹" },

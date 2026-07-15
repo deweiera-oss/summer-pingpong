@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { CHARACTER_NAME, CHARACTER_DIALOG_DATA } from './Character'
 import { playCharacterSound, playSuperHitSound } from './audio'
 import { DESPERATION_ACTIVE_DELAY } from './constants'
+import excellentPromptFont from '@/assets/match_playing/font/excellent_prompt_font.png'
 
 // UI 反馈管理器：评价浮字 / 对话框 / Super Hit 特写 / Miss 特效 / 领域特写
 export class UIEffects {
@@ -18,9 +19,12 @@ export class UIEffects {
     this.breakRecoverEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true })
     this.smashChanceEffect = reactive({ visible: false, characterId: '', expression: '', isPlayer: true, isCounter: false })
     this.dialog = reactive({ visible: false, characterId: '', text: '', expression: '', isPlayer: true })
+    // 技能触发的 excellent_prompt 中央图片提示（部分角色 super hit 时显示）
+    this.excellentPromptEffect = reactive({ visible: false, src: excellentPromptFont })
 
     this._centerTitleTimeout = null
     this._showingEffectTimeout = null
+    this._showingEffectDescTimeout = null
     this._missEffectTimeout = null
     this._domainEffectTimeout = null
     this._domainDescTimeout = null
@@ -69,16 +73,28 @@ export class UIEffects {
 
   // Super Hit / Counter Hit 特写：中央标题 + 屏幕中央肖像
   // voiceType 决定从哪种对话数据（skill / counter）中取表情图片
+  // title 为原始技能名（不含角色名前缀），由本方法拼接 "角色名+的+title"
+  // title 为空时使用默认文本 "角色名+把球打回来了！"
   showSuperHitEffect(title, isRedBg, isPlayer, characterId, voiceIdx, voiceType = 'skill') {
-    this.showCenterTitle(title, isRedBg)
+    const charName = CHARACTER_NAME[characterId] || ''
+    let processedTitle
+    if (title && String(title).trim()) {
+      processedTitle = charName + '的' + title
+    } else {
+      processedTitle = charName + '把球打回' + (isPlayer? '去': '来') + '了！'
+    }
+
+    this.showCenterTitle(processedTitle, isRedBg)
     this.showingEffect.visible = true
     this.showingEffect.isPlayer = isPlayer
     this.showingEffect.characterId = characterId
 
-    // 从对应对话数据中取表情，缺失时回退到 'showing'
+    // 从对应对话数据中取表情和 desc，缺失时回退到 'showing'
     const voiceList = CHARACTER_DIALOG_DATA[characterId]?.[voiceType]
+    let desc = null
     if (voiceList && voiceIdx >= 0 && voiceIdx < voiceList.length) {
       this.showingEffect.expression = voiceList[voiceIdx].expression
+      desc = voiceList[voiceIdx].desc || null
     } else {
       this.showingEffect.expression = 'showing'
     }
@@ -89,6 +105,14 @@ export class UIEffects {
     this._showingEffectTimeout = setTimeout(() => {
       this.showingEffect.visible = false
     }, 2000)
+
+    // 有 desc 时延时播放第二个中央标题（与领域展开效果同理）
+    if (this._showingEffectDescTimeout) clearTimeout(this._showingEffectDescTimeout)
+    if (desc) {
+      this._showingEffectDescTimeout = setTimeout(() => {
+        this.showCenterTitle(desc, isRedBg)
+      }, 2500)
+    }
   }
 
   // Miss特写：显示受击对话框 + 屏幕中央人物肖像 + 伤害数字
@@ -272,6 +296,16 @@ export class UIEffects {
     return fallback
   }
 
+  // 显示 excellent_prompt 中央图片（部分角色 super hit 技能触发，提示玩家需 excellent 击球）
+  // 持续到 hideExcellentPromptEffect 被调用（玩家击球后由引擎清除）
+  showExcellentPromptEffect() {
+    this.excellentPromptEffect.visible = true
+  }
+
+  hideExcellentPromptEffect() {
+    this.excellentPromptEffect.visible = false
+  }
+
   // 重置所有 UI 状态
   reset() {
     this.feedbacks.length = 0
@@ -286,6 +320,7 @@ export class UIEffects {
     this.smashChanceEffect.visible = false
     this.smashChanceEffect.isCounter = false
     this.dialog.visible = false
+    this.excellentPromptEffect.visible = false
     this.clearTimeouts()
   }
 
@@ -293,6 +328,7 @@ export class UIEffects {
   clearTimeouts() {
     if (this._centerTitleTimeout) { clearTimeout(this._centerTitleTimeout); this._centerTitleTimeout = null }
     if (this._showingEffectTimeout) { clearTimeout(this._showingEffectTimeout); this._showingEffectTimeout = null }
+    if (this._showingEffectDescTimeout) { clearTimeout(this._showingEffectDescTimeout); this._showingEffectDescTimeout = null }
     if (this._missEffectTimeout) { clearTimeout(this._missEffectTimeout); this._missEffectTimeout = null }
     if (this._domainEffectTimeout) { clearTimeout(this._domainEffectTimeout); this._domainEffectTimeout = null }
     if (this._domainDescTimeout) { clearTimeout(this._domainDescTimeout); this._domainDescTimeout = null }

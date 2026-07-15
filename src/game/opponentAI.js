@@ -49,6 +49,7 @@ export class OpponentAI {
     if (totalHits <= graceRounds) return false
 
     const base = inBreakMode ? DIFFICULTY_BREAK_MISS_CHANCE[this.mode] : DIFFICULTY_MISS_CHANCE[this.mode]
+    console.log('失误概率：', base + currentSpeed * 0.1)
     return Math.random() < base + currentSpeed * 0.1
   }
 
